@@ -1,0 +1,28 @@
+name: Lean
+
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure Lean
+        uses: leanprover/lean-action@v1
+        with:
+          auto-config: "false"
+          build: "false"
+          use-mathlib-cache: "false"
+      - name: Fetch the imported mathlib modules
+        run: bash scripts/cache.sh
+      - name: Build and check axioms
+        run: bash scripts/verify.sh
