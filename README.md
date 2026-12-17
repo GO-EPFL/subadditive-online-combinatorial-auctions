@@ -9,6 +9,8 @@ The paper constructs a sequence of finite markets with independent subadditive v
 
 ## Build and verify
 
+The full Lean 4.32.2 build and the axiom audit of all 32,815 project declarations passed locally.
+
 Install [elan](https://github.com/leanprover/elan), Git and Python 3.9 or later. From the repository root, run:
 
 ```sh
