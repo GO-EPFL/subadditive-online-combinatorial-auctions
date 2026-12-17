@@ -1,4 +1,5 @@
 import SubadditiveProphet.Construction.SlicePatterns
+import SubadditiveProphet.Construction.MaskedCounts
 
 namespace SubadditiveProphet.Construction
 open Finset CommonPartition IndependentTests
@@ -52,13 +53,13 @@ private theorem labeled_bit_ext {A : Column k q → Finset (Fin k)} {a b : Σ l,
 Only rival dates whose hit remains available after the frozen column and
 the own predecessors are selected. The chosen dates have disjoint sole-hit
 events, so the categorical error is paid for the union once. -/
-theorem oneDate_mass_approx (R : SalesRecord k q) (r : Path k q) (i : Fin k) (J : Finset (Fin k))
+theorem oneDate_mass_error (R : SalesRecord k q) (r : Path k q) (i : Fin k) (J : Finset (Fin k))
     (hcol : r i ≠ R.witness i)
     (hlegal : ∀ j ∈ J, r j ≠ R.witness i ∧ (j < i → r j ≠ R.witness j))
     (B : Finset (Good k q)) (hB : RealizesInventoryPiece R i (.oneDate r J) B) :
     let n := Fintype.card (Σ l, oneDateLabels R.witness r i l)
     |sliceMass i (R.witness i) B -
-      ((Schedule.w k)^n + (J.card:ℚ)*(1/(k:ℚ))*(Schedule.w k)^(n-1))| ≤ 9/(k:ℚ) := by
+      ((Schedule.w k)^n + (J.card:ℚ)*(1/(k:ℚ))*(Schedule.w k)^(n-1))| ≤ columnError (oneDateLabels R.witness r i) := by
   classical
   dsimp only
   let w := R.witness
@@ -160,14 +161,75 @@ theorem oneDate_mass_approx (R : SalesRecord k q) (r : Path k q) (i : Fin k) (J 
     unfold patterns
     rw [sum_insert hne,slicePattern_formula_constant_hits A choices 1 hpat,hcard]
     simp
-  have h := slicePatternGoods_mass_approx (univ : Finset (Fin 3)) (oneDatePaths w r) (oneDateMasks i)
+  have h := slicePatternGoods_mass_error (univ : Finset (Fin 3)) (oneDatePaths w r) (oneDateMasks i)
     i col patterns
   change |sliceMass i col (slicePatternGoods i col A patterns) -
       (∑ s ∈ patterns, (1/(k:ℚ))^s.card*(Schedule.w k)^(Fintype.card (Σ l,A l)-s.card))| ≤
-        (((univ : Finset (Fin 3)).card:ℚ)^2)/(k:ℚ) at h
+        columnError A at h
   rw [← heB,hSum] at h
-  norm_num [w,col,A] at h ⊢
   exact h
 
 end
+theorem oneDate_mass_approx (R : SalesRecord k q) (r : Path k q) (i : Fin k) (J : Finset (Fin k))
+    (hcol : r i ≠ R.witness i)
+    (hlegal : ∀ j ∈ J, r j ≠ R.witness i ∧ (j < i → r j ≠ R.witness j))
+    (B : Finset (Good k q)) (hB : RealizesInventoryPiece R i (.oneDate r J) B) :
+    let n := Fintype.card (Σ l, oneDateLabels R.witness r i l)
+    |sliceMass i (R.witness i) B -
+      ((Schedule.w k)^n + (J.card:ℚ)*(1/(k:ℚ))*(Schedule.w k)^(n-1))| ≤ 9/(k:ℚ) := by
+  have hm := oneDate_mass_error R r i J hcol hlegal B hB
+  dsimp only at hm ⊢
+  let J' := (univ : Finset (Fin 3))
+  let W := oneDatePaths R.witness r
+  let D := oneDateMasks i
+  let A := oneDateLabels R.witness r i
+  have hA (l) : A l ⊆ maskedLabels J' W D l := maskedSliceLabels_subset _ _ _ _ _
+  have hMax (l) : (A l).card ≤ J'.card :=
+    (card_le_card (hA l)).trans (maskedLabels_card_le J' W D l)
+  have hCount : ∑ l, (A l).card ≤ k*J'.card :=
+    (sum_le_sum fun l _ => card_le_card (hA l)).trans <|
+      (sum_maskedLabels_card J' W D).trans_le (maskedTestCount_le J' W D)
+  have he := columnError_le (Nat.zero_lt_of_lt i.isLt) A hMax hCount
+  norm_num [J'] at he
+  exact hm.trans he
+
+theorem oneDate_exact_count (own rival : Path k q) (i : Fin k) (hAway : ∀ j, rival j ≠ own i)
+    (hDistinct : ∀ j, own j ≠ rival j) :
+    Fintype.card (Σ l, oneDateLabels own rival i l) = k+i.val := by
+  classical
+  let W := oneDatePaths own rival
+  let D := oneDateMasks i
+  have hLabels (l : Column k q) : oneDateLabels own rival i l = maskedLabels univ W D l := by
+    change maskedSliceLabels univ W D (own i) l = _
+    unfold maskedSliceLabels
+    split_ifs with he
+    · subst l
+      apply Eq.symm
+      apply eq_empty_iff_forall_notMem.mpr
+      intro d hd
+      obtain ⟨j,_,hcol,hDate⟩ := mem_maskedLabels.mp hd
+      fin_cases j
+      · have hh : d < i := mem_Iio.mp hDate
+        exact hh.ne (own.injective hcol)
+      · exact hAway d hcol
+      · exact notMem_empty _ hDate
+    · rfl
+  simp_rw [Fintype.card_sigma,Fintype.card_coe,hLabels,sum_maskedLabels_card]
+  change prefixOneRivalCount own rival i = _
+  rw [prefixOneRivalCount_eq]
+  have he : (Iio i).filter (fun j => own j = rival j) = ∅ := by ext j; simp [hDistinct j]
+  simp [pairCoincidenceCount,he]
+
+theorem oneDateLabels_card_le_one (own rival : Path k q) (i : Fin k)
+    (hDisjoint : ∀ j l, own j ≠ rival l) (col : Column k q) :
+    (oneDateLabels own rival i col).card ≤ 1 := by
+  apply card_le_one.mpr
+  intro a ha b hb
+  rcases oneDateLabel_cases own rival i ha with ⟨_,h₁⟩ | h₁ <;>
+    rcases oneDateLabel_cases own rival i hb with ⟨_,h₂⟩ | h₂
+  · exact own.injective (h₁.trans h₂.symm)
+  · exact (hDisjoint a b (h₁.trans h₂.symm)).elim
+  · exact (hDisjoint b a (h₂.trans h₁.symm)).elim
+  · exact rival.injective (h₁.trans h₂.symm)
+
 end SubadditiveProphet.Construction

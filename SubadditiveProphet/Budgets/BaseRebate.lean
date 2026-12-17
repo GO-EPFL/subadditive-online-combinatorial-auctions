@@ -20,7 +20,7 @@ private theorem maskedTestCount_le_sum {ι : Type} {k q : ℕ} (J : Finset ι)
       rw [sum_comm]
       exact sum_congr rfl fun j _ => by rw [sum_ite_mem,univ_inter]
 
-private theorem one_rival_sliceMass_ge {k q : ℕ} (hk : 1 < k)
+theorem one_rival_sliceMass_ge {k q : ℕ} (hk : 1 < k)
     (R : SalesRecord k q) (other : Construction.Path k q) (i : Fin k) (hother : other i ≠ R.witness i)
     (B : Finset (Good k q)) (hB : RealizesInventoryPiece R i (.one other) B) :
     Schedule.a i-12/(k:ℚ) ≤ sliceMass i (R.witness i) B := by

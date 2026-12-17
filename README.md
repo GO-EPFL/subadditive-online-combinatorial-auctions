@@ -5,7 +5,7 @@
 
 This repository formalizes [**The 4/9 Prophet Inequality Fails for Subadditive Online Combinatorial Auctions**](The%204-9%20Prophet%20Inequality%20Fails%20for%20Subadditive%20Online%20Combinatorial%20Auctions.pdf) in Lean 4 with mathlib.
 
-The paper constructs a sequence of finite markets with independent subadditive valuations for which the limsup of the optimal online-to-prophet welfare ratio is strictly below $0.444210995037080$. This yields the strict bound $4/9-\varepsilon$ in Theorem 1 with the absolute constant $\varepsilon=1/4300$. [Theorem 1 in Lean](scripts/CheckAxioms.lean#L17-L18) formalizes the result.
+The paper constructs a sequence of finite markets with independent subadditive valuations for which the limsup of the optimal online-to-prophet welfare ratio is strictly below $0.443766804040883$. In particular, Theorem 1 gives the strict bound $4/9-\varepsilon$ with $\varepsilon=1/1500$. [Theorem 1 in Lean](SubadditiveProphet/Refined/Theorem.lean) · [How the construction improves the bound](docs/RefinedBound.md)
 
 ## Build and verify
 
@@ -27,10 +27,11 @@ import SubadditiveProphet
 | Source | Contents |
 | --- | --- |
 | [Market.lean](SubadditiveProphet/Market.lean) | Finite independent types, online policies and the prophet benchmark |
+| [Refined](SubadditiveProphet/Refined/) | The refined construction, cover bounds, and main theorem |
 | [Construction](SubadditiveProphet/Construction/) | Market construction, online upper bound and prophet lower bound |
 | [Budgets](SubadditiveProphet/Budgets/) | Full-inventory cover estimates and exact interval checks |
 | [Verification](SubadditiveProphet/Verification/) | Four-record certificate data |
 
-The [formalization guide](docs/Formalization.md) maps the paper's claims to Lean. The [numerical guide](docs/NumericalVerification.md) describes the Lean certificates and the independent Python replay.
+The [formalization guide](docs/Formalization.md) maps the paper's claims to Lean. The [numerical guide](docs/NumericalVerification.md) describes the Lean interval checks for the refined bound and the independent Python replay for the earlier bound.
 
 The [workflow](.github/workflows/lean.yml) checks public import coverage, replays the numerical bounds, builds the library and runs the [axiom audit](scripts/CheckAxioms.lean). The proof dependencies use only `propext`, `Classical.choice` and `Quot.sound`.

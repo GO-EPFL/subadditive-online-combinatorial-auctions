@@ -46,7 +46,7 @@ private theorem zero_one_sq_close {y u : ℝ} (hy : 0 ≤ y) (hy' : y ≤ 1)
   rw [show y^2-u^2=(y-u)*(y+u) by ring,abs_mul,abs_of_nonneg (add_nonneg hy hu),mul_comm 2]
   exact mul_le_mul_of_nonneg_left (by linarith only [hy',hu'] : y+u ≤ 2) (abs_nonneg _)
 
-private theorem finite_tail_approximation {A B C A' B' C' y u : ℝ}
+theorem finite_tail_approximation {A B C A' B' C' y u : ℝ}
     (hy : 0 ≤ y) (hy' : y ≤ 1) (hu : 0 ≤ u) (hu' : u ≤ 1) {E : ℝ}
     (hE : |y-u| ≤ E) :
     |(A'*y-B'*y^2+C')-(A*u-B*u^2+C)| ≤

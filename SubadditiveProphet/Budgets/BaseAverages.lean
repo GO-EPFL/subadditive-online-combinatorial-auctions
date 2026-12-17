@@ -18,7 +18,7 @@ theorem late_survival_average {k m : ℕ} (hm : m ≤ k) :
   rw [show 1-Schedule.w k = (1:ℚ)/k by unfold Schedule.w; ring] at h
   simpa only [Schedule.u,Schedule.r,survival_card_tail,div_eq_mul_inv,one_mul] using h
 
-private theorem late_survival_sq_average {k m : ℕ} (hk : 1 < k) (hm : m ≤ k) :
+theorem late_survival_sq_average {k m : ℕ} (hk : 1 < k) (hm : m ≤ k) :
     (∑ i ∈ lateDates k m, (Schedule.u i)^2)/(k:ℚ) =
       (((Schedule.w k)^m)^2-(Schedule.r k)^2)/(1+Schedule.w k) := by
   let w := Schedule.w k

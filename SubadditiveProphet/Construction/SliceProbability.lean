@@ -130,12 +130,30 @@ private theorem expect_indicator_card {α : Type} [DecidableEq α] (S T : Finset
     (𝔼 x ∈ S, if x ∈ T then (1:ℚ) else 0) = (T.card:ℚ)/S.card := by
   rw [expect_eq_sum_div_card, sum_ite_mem, inter_eq_right.mpr h, sum_const, nsmul_eq_mul, mul_one]
 
-private theorem slice_subset_of_realizes {i : Fin k} {col : Column k q}
-    (d : SliceDescription i col) {B : Finset (Good k q)} (hd : d.realizes B) : B ⊆ slice col i :=
+/-- A decreasing slice event determined by a bounded list of test paths. -/
+structure SliceTest (i : Fin k) (col : Column k q) (width : ℕ) where
+  paths : List (Path k q)
+  paths_length : paths.length ≤ width
+  accepts : TestOracle k q → Prop
+  accepts_congr : ∀ {X Y : TestOracle k q},
+    (∀ r ∈ paths, ∀ j, X (r j) j ↔ Y (r j) j) → (accepts X ↔ accepts Y)
+  accepts_antitone : ∀ {X Y : TestOracle k q}, (∀ l j, X l j → Y l j) → accepts Y → accepts X
+  accepts_only_fixed : accepts (fun l j => l = col ∧ j = i)
+
+def SliceTest.realizes {i : Fin k} {col : Column k q} {width : ℕ}
+    (d : SliceTest i col width) (B : Finset (Good k q)) : Prop :=
+  ∀ x, x ∈ B ↔ x col = i ∧ d.accepts (fun l h => x l = h)
+
+def SliceDescription.toSliceTest {i : Fin k} {col : Column k q} (d : SliceDescription i col) :
+    SliceTest i col 3 :=
+  ⟨d.paths, d.paths_length, d.accepts, d.accepts_congr, d.accepts_antitone, d.accepts_only_fixed⟩
+
+private theorem slice_subset_of_realizes {i : Fin k} {col : Column k q} {width : ℕ}
+    (d : SliceTest i col width) {B : Finset (Good k q)} (hd : d.realizes B) : B ⊆ slice col i :=
   fun x hx => mem_slice.mpr ((hd x).mp hx).1
 
-private theorem accepts_in_observed {i : Fin k} {col : Column k q}
-    (d : SliceDescription i col) (ps : Finset (Path k q)) (hps : ∀ r ∈ d.paths, r ∈ ps)
+private theorem accepts_in_observed {i : Fin k} {col : Column k q} {width : ℕ}
+    (d : SliceTest i col width) (ps : Finset (Path k q)) (hps : ∀ r ∈ d.paths, r ∈ ps)
     (x : Good k q) {B : Finset (Good k q)} (hB : d.realizes B) :
     d.accepts (sliceOracle i col (activeLabels col ps)
       (sigmaHitsEquiv (fun l => observedHits (activeLabels col ps l) (x l)))) ↔ freeze col i x ∈ B := by
@@ -148,12 +166,11 @@ private theorem one_zero_mem (p : Prop) [Decidable p] : (if p then (1:ℚ) else 
 
 /-- Every allowed nonsingleton piece covers a uniform positive part of the
 slice, once the number of stages is sufficiently large. -/
-theorem offered_slice_mass_lower {i : Fin k} {col : Column k q} (hk : 900 ≤ k)
-    (hr : (1/3:ℚ) ≤ Schedule.r k) {B : Finset (Good k q)} (hB : offered i col B) :
-    (1/100:ℚ) ≤ (B.card : ℚ) / (slice col i).card := by
+theorem tested_slice_mass_lower {i : Fin k} {col : Column k q} {width : ℕ} (hk : 1 < k)
+    {B : Finset (Good k q)} (d : SliceTest i col width) (hd : d.realizes B) :
+    (Schedule.r k)^width - (width : ℚ)^2/k ≤ (B.card : ℚ) / (slice col i).card := by
   classical
   have hk' : 0 < k := by omega
-  obtain ⟨d,hd⟩ := SliceDescription.of_offered hB
   let ps := d.paths.toFinset
   let A := activeLabels col ps
   let f (t : Finset (Σ l, A l)) : ℚ := if t = ∅ then 1 else 0
@@ -177,24 +194,29 @@ theorem offered_slice_mass_lower {i : Fin k} {col : Column k q} (hk : 900 ≤ k)
       · rw [if_pos (he.mpr h), if_pos h]
       · rw [if_neg (mt he.mp h), if_neg h])]
     exact expect_indicator_card _ _ (slice_subset_of_realizes d hd)
-  have hcard : ps.card ≤ 3 := (List.toFinset_card_le _).trans d.paths_length
-  have hmax l : (A l).card ≤ 3 := (activeLabels_card_le col ps l).trans hcard
-  have hsum : ∑ l, (A l).card ≤ k*3 := (activeLabels_card_sum_le col ps).trans (Nat.mul_le_mul_left _ hcard)
-  have herr := (columnError_le hk' A hmax hsum).trans_eq (show ((3:ℕ):ℚ)^2/k = 9/k by norm_num)
+  have hcard : ps.card ≤ width := (List.toFinset_card_le _).trans d.paths_length
+  have hmax l : (A l).card ≤ width := (activeLabels_card_le col ps l).trans hcard
+  have hsum : ∑ l, (A l).card ≤ k*width := (activeLabels_card_sum_le col ps).trans (Nat.mul_le_mul_left _ hcard)
+  have herr := columnError_le hk' A hmax hsum
   have herr' := (abs_le.mp (categorical_columns_expect_error hk' A f (fun t => one_zero_mem (t=∅)))).1
   rw [show _ = (Schedule.w k)^Fintype.card (Σ l, A l) from independentHits_expect_empty _ _] at herr'
-  have hσ : Fintype.card (Σ l, A l) ≤ 3*k := by simpa [Nat.mul_comm] using hsum
+  have hσ : Fintype.card (Σ l, A l) ≤ width*k := by simpa [Nat.mul_comm] using hsum
   have hw₀ := (Schedule.w_pos (show 1 < k by omega)).le
   have hw₁ := (Schedule.w_lt_one hk').le
   have hq := pow_le_pow_of_le_one hw₀ hw₁ hσ
-  rw [Nat.mul_comm 3 k, pow_mul, ← Schedule.r] at hq
-  have hr' : (1/27:ℚ) ≤ (Schedule.r k)^3 := by
-    rw [show (1/27:ℚ) = (1/3:ℚ)^3 by norm_num]
-    exact pow_le_pow_left₀ (show 0 ≤ (1/3:ℚ) by norm_num) hr 3
-  have hdiv : (9:ℚ)/k ≤ 1/100 := by
-    have hkQ : (900:ℚ) ≤ k := by exact_mod_cast hk
-    exact (div_le_iff₀ (by positivity)).mpr (by linarith)
-  linarith only [hP,heq,herr,herr',hq,hr',hdiv]
+  rw [Nat.mul_comm width k, pow_mul, ← Schedule.r] at hq
+  linarith only [hP,heq,herr,herr',hq]
+
+theorem offered_slice_mass_lower {i : Fin k} {col : Column k q} (hk : 900 ≤ k)
+    (hr : (1/3:ℚ) ≤ Schedule.r k) {B : Finset (Good k q)} (hB : offered i col B) :
+    (1/100:ℚ) ≤ (B.card : ℚ) / (slice col i).card := by
+  obtain ⟨d,hd⟩ := SliceDescription.of_offered hB
+  have h := tested_slice_mass_lower (by omega) d.toSliceTest hd
+  have hr' := pow_le_pow_left₀ (show 0 ≤ (1/3:ℚ) by norm_num) hr 3
+  have hkQ : (900:ℚ) ≤ k := by exact_mod_cast hk
+  have hdiv : (9:ℚ)/k ≤ 1/100 := (div_le_iff₀ (by positivity)).mpr (by linarith)
+  norm_num at hr' h
+  linarith only [h,hdiv,hr']
 
 private theorem indicator_product {α : Type} (xs : List α) (P : α → Prop) [DecidablePred P] :
     (xs.map fun a => if P a then (1:ℚ) else 0).prod = if ∀ a ∈ xs, P a then 1 else 0 := by
@@ -204,14 +226,15 @@ private theorem indicator_product {α : Type} (xs : List α) (P : α → Prop) [
   | cons a xs ih =>
     by_cases h : P a <;> simp [h, ih]
 
-private theorem paths_flatMap_length_le {i : Fin k} {col : Column k q} {α : Type}
-    (xs : List α) (d : α → SliceDescription i col) :
-    (xs.flatMap fun b => (d b).paths).length ≤ 3*xs.length := by
+private theorem paths_flatMap_length_le {i : Fin k} {col : Column k q} {α : Type} {width : ℕ}
+    (xs : List α) (d : α → SliceTest i col width) :
+    (xs.flatMap fun b => (d b).paths).length ≤ width*xs.length := by
   induction xs with
   | nil => simp
   | cons b bs ih =>
     have hb := (d b).paths_length
     simp only [List.flatMap_cons,List.length_append,List.length_cons]
+    rw [Nat.mul_succ]
     omega
 
 def sliceOverlapError (k : ℕ) : ℚ := (1001:ℚ)*3000^2/k
@@ -219,14 +242,16 @@ def sliceOverlapError (k : ℕ) : ℚ := (1001:ℚ)*3000^2/k
 /-- For any bounded family of bulk pieces, the categorical intersection of
 their complements has at least the independent-product mass up to a uniform
 error tending to zero. -/
-theorem offered_slice_overlap {i : Fin k} {col : Column k q} (hk : 0 < k)
-    (J : Finset {B : Finset (Good k q) // offered i col B}) (hJ : J.card ≤ 1000) :
-    (∏ b ∈ J, (1-(b.val.card : ℚ)/(slice col i).card)) - sliceOverlapError k ≤
+theorem tested_slice_overlap {i : Fin k} {col : Column k q} {width N : ℕ} (hk : 0 < k)
+    {offeredPiece : Finset (Good k q) → Prop}
+    (J : Finset {B : Finset (Good k q) // offeredPiece B}) (hJ : J.card ≤ N)
+    (describe : ∀ B, offeredPiece B → ∃ d : SliceTest i col width, d.realizes B) :
+    (∏ b ∈ J, (1-(b.val.card : ℚ)/(slice col i).card)) - ((N:ℚ)+1)*((width*N:ℕ):ℚ)^2/k ≤
       (((slice col i) \ J.biUnion Subtype.val).card : ℚ)/(slice col i).card := by
   classical
   let xs := J.toList
-  let d (b : {B : Finset (Good k q) // offered i col B}) := (SliceDescription.of_offered b.prop).choose
-  have hd (b) : (d b).realizes b.val := (SliceDescription.of_offered b.prop).choose_spec
+  let d (b : {B : Finset (Good k q) // offeredPiece B}) := (describe b.val b.prop).choose
+  have hd (b) : (d b).realizes b.val := (describe b.val b.prop).choose_spec
   let ps := (xs.flatMap fun b => (d b).paths).toFinset
   let A := activeLabels col ps
   let P := categoricalColumns hk A
@@ -294,21 +319,29 @@ theorem offered_slice_overlap {i : Fin k} {col : Column k q} (hk : 0 < k)
   change (fs.map P.expect).prod ≤ P.expect (fun t => (fs.map fun f => f t).prod) + _ at h
   rw [hProd,hJoint] at h
   have hlen : fs.length = J.card := by simp [fs,xs]
-  have hps : ps.card ≤ 3000 := by
+  have hps : ps.card ≤ width*N := by
     have h₁ := (List.toFinset_card_le _).trans (paths_flatMap_length_le xs d)
-    have hx : xs.length ≤ 1000 := by simpa [xs] using hJ
-    change ps.card ≤ 3*xs.length at h₁
-    omega
+    have hx : xs.length ≤ N := by simpa [xs] using hJ
+    exact h₁.trans (Nat.mul_le_mul_left width hx)
   have herr := columnError_le hk A (fun l => (activeLabels_card_le col ps l).trans hps)
     ((activeLabels_card_sum_le col ps).trans (Nat.mul_le_mul_left _ hps))
-  have hmul : ((fs.length:ℚ)+1)*columnError A ≤ sliceOverlapError k := by
-    have h' : (fs.length:ℚ)+1 ≤ 1001 := by
+  have hmul : ((fs.length:ℚ)+1)*columnError A ≤ ((N:ℚ)+1)*((width*N:ℕ):ℚ)^2/k := by
+    have h' : (fs.length:ℚ)+1 ≤ (N:ℚ)+1 := by
       rw [hlen]
       exact_mod_cast Nat.succ_le_succ hJ
-    calc
-      _ ≤ (1001:ℚ)*((3000:ℚ)^2/k) := mul_le_mul h' herr (columnError_nonneg A) (by norm_num)
-      _ = _ := by unfold sliceOverlapError; ring
+    rw [mul_div_assoc]
+    exact mul_le_mul h' herr (columnError_nonneg A) (by positivity)
   linarith only [h,hmul]
+
+theorem offered_slice_overlap {i : Fin k} {col : Column k q} (hk : 0 < k)
+    (J : Finset {B : Finset (Good k q) // offered i col B}) (hJ : J.card ≤ 1000) :
+    (∏ b ∈ J, (1-(b.val.card : ℚ)/(slice col i).card)) - sliceOverlapError k ≤
+      (((slice col i) \ J.biUnion Subtype.val).card : ℚ)/(slice col i).card := by
+  have h := tested_slice_overlap (width := 3) hk J hJ (fun _ hB => by
+    obtain ⟨d,hd⟩ := SliceDescription.of_offered hB
+    exact ⟨d.toSliceTest,hd⟩)
+  norm_num [sliceOverlapError] at h ⊢
+  exact h
 
 theorem full_slice_estimate :
     ∃ sliceError : ℕ → ℝ, Tendsto sliceError atTop (𝓝 0) ∧

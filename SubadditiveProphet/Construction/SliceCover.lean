@@ -1,4 +1,4 @@
-import SubadditiveProphet.Construction.Online
+import SubadditiveProphet.Construction.SliceCoverCore
 import SubadditiveProphet.Construction.SliceSchedule
 import SubadditiveProphet.Construction.SliceSum
 import Mathlib.Data.Rat.BigOperators
@@ -60,70 +60,23 @@ theorem full_slice_value_lower_of_overlap {k q N : ℕ} {δ E : ℚ}
       (sliceValue i col).value (slice col i) := by
   classical
   let H := slice col i
-  let C := localMenu i col
   let m : ℚ := H.card
   let discount := Schedule.lam i
   have hm : 0 < m := Nat.cast_pos.mpr (slice_card_pos i col)
-  have hdiscount : 0 < discount := Schedule.lam_pos hk i
-  have hOne : C.value H ≤ 1 := by
-    calc
-      _ ≤ (H.card : ℚ) * (1/m) := singleton_bound C.valuation H (1/m)
-        (fun x _ => C.value_le_piece (Sum.inl x) Subset.rfl)
-      _ = 1 := by change m * (1/m) = 1; field_simp [hm.ne']
-  obtain ⟨J, hJ, hcost⟩ := C.optimal_cover H
-  let L := J.toLeft
-  let R := J.toRight
-  have hsplit : C.value H = (L.card : ℚ) / m + ∑ B ∈ R, C.price (Sum.inr B) := by
-    rw [hcost, CoverMenu.cost, sum_sum_eq_sum_toLeft_add_sum_toRight]
-    change (∑ _ ∈ L, (1/m)) + _ = _
-    rw [sum_const, nsmul_eq_mul, mul_one_div]
-  have hfloor (B : {B : Finset (Good k q) // offered i col B}) : δ/10 ≤ C.price (Sum.inr B) := by
-    have h := offered_mass_bounds B.property
-    calc
-      _ ≤ sliceMass i col B.val / 10 := by gcongr; exact hpieces B.val B.property
-      _ ≤ sliceMass i col B.val - Schedule.rebate i (sliceMass i col B.val) / discount :=
-        Schedule.rebate_price_floor hk hr hT i h.1 h.2
-      _ ≤ _ := le_max_right _ _
-  have hsum := sum_le_sum (s := R) (fun B _ => hfloor B)
-  rw [sum_const, nsmul_eq_mul] at hsum
-  have hsingle : 0 ≤ (L.card : ℚ) / m := by positivity
-  have hR : R.card ≤ N := by
-    have hR' : (R.card : ℚ) ≤ N :=
-      le_of_mul_le_mul_right (hsum.trans ((by linarith only [hOne, hsplit, hsingle] :
-        (∑ B ∈ R, C.price (Sum.inr B)) ≤ 1).trans hN)) (by positivity)
-    exact_mod_cast hR'
-  have hmissing : H \ R.biUnion Subtype.val ⊆ L := by
-    intro x hx
-    obtain ⟨hxH, hxR⟩ := mem_sdiff.mp hx
-    obtain ⟨entry, he, hxe⟩ := mem_biUnion.mp (hJ hxH)
-    cases entry with
-    | inl y =>
-      change x ∈ {y} at hxe
-      rw [mem_singleton.mp hxe]
-      exact mem_toLeft.mpr he
-    | inr B =>
-      exact (hxR (mem_biUnion.mpr ⟨B, mem_toRight.mpr he, hxe⟩)).elim
-  have hsingleLower : sliceMass i col (H \ R.biUnion Subtype.val) ≤ (L.card : ℚ) / m :=
-    div_le_div_of_nonneg_right (by exact_mod_cast card_le_card hmissing) hm.le
-  have hbulk : (∑ B ∈ R, (sliceMass i col B.val - Schedule.rebate i (sliceMass i col B.val) / discount)) ≤
-      ∑ B ∈ R, C.price (Sum.inr B) := sum_le_sum fun _ _ => le_max_right _ _
-  have hvalue : 1 - Schedule.sliceLoss i / discount - E ≤ C.value H := by
-    have hproduct := slice_product_cost hk hr hT i col R
-    have hmiss := (hoverlap R hR).trans hsingleLower
-    linarith only [hproduct, hmiss, hbulk, hsplit]
-  have hscaled := mul_le_mul_of_nonneg_left hvalue hdiscount.le
-  have hscaledEq : discount * (1 - Schedule.sliceLoss i / discount - E) =
-      discount - Schedule.sliceLoss i - discount*E := by
-    field_simp [hdiscount.ne']
-  rw [hscaledEq] at hscaled
-  have herr : discount * E ≤ E := mul_le_of_le_one_left hE (Schedule.lam_mem i).2
-  have hunit : 1 - Schedule.sliceLoss i - E ≤ (1-discount)/m*m + discount*C.value H := by
-    rw [div_mul_cancel₀ _ hm.ne']
-    linarith only [hscaled,herr]
-  change m * (1-Schedule.sliceLoss i-E) ≤
-    m * ((1-discount)/m * ((H ∩ H).card : ℚ) + discount*C.value (H ∩ H))
+  have hcost := covered_slice_lower H (slice_card_pos i col) (localMenu i col)
+    (sliceMass i col) (fun _ => rfl) (fun _ => ⟨rfl,rfl⟩) (fun _ => rfl)
+    (div_pos hδ (by norm_num)) hN hE (Schedule.lam_pos hk i) (Schedule.lam_mem i).2
+    (fun B => (div_le_div_of_nonneg_right (hpieces B.val B.property) (by norm_num)).trans
+      ((Schedule.rebate_price_floor hk hr hT i (offered_mass_bounds B.property).1
+        (offered_mass_bounds B.property).2).trans (le_max_right ..)))
+    (fun mass => Schedule.rebate i mass / discount) (fun _ => le_max_right ..)
+    (slice_product_cost hk hr hT i col) hoverlap
+  change m * (1 - Schedule.sliceLoss i - E) ≤
+    m * ((1-discount)/m * ((H ∩ H).card : ℚ) + discount*(localMenu i col).value (H ∩ H))
   rw [inter_self]
-  exact mul_le_mul_of_nonneg_left hunit hm.le
+  change _ ≤ m * ((1-discount)/m * m + discount*(localMenu i col).value H)
+  rw [div_mul_cancel₀ _ hm.ne']
+  exact mul_le_mul_of_nonneg_left hcost hm.le
 
 /-- The mass floor of one percent limits an optimal cover of the slice to at
 most one thousand bulk pieces. -/
@@ -138,7 +91,7 @@ theorem full_slice_value_lower {k q : ℕ} {E : ℚ}
       (sliceValue i col).value (slice col i) :=
   full_slice_value_lower_of_overlap hk hr hT (by norm_num) (by norm_num) hE i col hpieces hoverlap
 
-private theorem equal_slice_size {k q : ℕ} (i : Fin k) (col : Column k q) :
+theorem equal_slice_size {k q : ℕ} (i : Fin k) (col : Column k q) :
     Fintype.card (Good k q) = k * (slice col i).card := by
   have hdisjoint : (↑(univ : Finset (Fin k)) : Set (Fin k)).PairwiseDisjoint (slice col) :=
     fun _ _ _ _ hij => slices_disjoint col hij

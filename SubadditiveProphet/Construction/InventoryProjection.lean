@@ -94,68 +94,69 @@ private theorem abs_pairing_sub_indicator_le {ι β : Type} [Fintype ι] [Fintyp
 a missing-sale estimate on the actual unsold goods. The two projection errors
 are bounded in the whole inventory, while the fiber error is paid on the
 current slice of mass one over the number of stages. -/
-theorem slot_charge_of_fiber_lower {k q : ℕ} (R : RegularRecord k q)
-    (B : InventoryPieces R.val) (i : Fin k) (J : Finset (Column k q)) (hsize : J.card ≤ 3*k)
-    (hJ : ∀ h, R.val.witness h ∈ J) (hB : EventDependsOn J (B.piece i)) {δ : ℚ}
+theorem slot_charge_of_fiber_lower_for {k q width : ℕ} (R : SalesRecord k q)
+    (hR : R.regularFor width) (i : Fin k) (B : Finset (Good k q)) (hSlice : B ⊆ slice (R.witness i) i)
+    (J : Finset (Column k q)) (hsize : J.card ≤ width*k)
+    (hJ : ∀ h, R.witness h ∈ J) (hB : EventDependsOn J B) {δ : ℚ}
     (hδ : 0 ≤ δ)
     (hFiber :
-      let K := J \ futureWitnessColumns R.val i
-      ∀ x ∈ slice (R.val.witness i) i,
-        Schedule.lam i * proj K (saleIndicator (B.piece i)) x ≤
-          proj K (saleIndicator (B.piece i ∩ futureMissGoods R.val i)) x + δ) :
-    Schedule.lam i * inventoryMass (B.piece i \ R.val.sold i) ≤
-      inventoryMass (B.chargeAt i) + δ/(k:ℚ) + 2*(1/(k:ℚ)^3) := by
+      let K := J \ futureWitnessColumns R i
+      ∀ x ∈ slice (R.witness i) i,
+        Schedule.lam i * proj K (saleIndicator B) x ≤
+          proj K (saleIndicator (B ∩ futureMissGoods R i)) x + δ) :
+    Schedule.lam i * inventoryMass (B \ R.sold i) ≤
+      inventoryMass ((B \ R.sold i) ∩ futureMissGoods R i) + δ/(k:ℚ) + 2*(1/(k:ℚ)^3) := by
   classical
   have hk := Nat.zero_lt_of_lt i.isLt
   letI : NeZero k := ⟨hk.ne'⟩
-  let K := J \ futureWitnessColumns R.val i
-  let S := slice (R.val.witness i) i
-  let U := S \ R.val.sold i
-  let H := B.piece i ∩ futureMissGoods R.val i
+  let K := J \ futureWitnessColumns R i
+  let S := slice (R.witness i) i
+  let U := S \ R.sold i
+  let H := B ∩ futureMissGoods R i
   let f := proj J (saleIndicator U)
   let g := proj K (saleIndicator U)
   let e : ℚ := 1/(k:ℚ)^3
   have he : 0 ≤ e := by dsimp [e]; positivity
-  have hcur : R.val.witness i ∈ K := by
+  have hcur : R.witness i ∈ K := by
     apply mem_sdiff.mpr ⟨hJ i,?_⟩
     intro h
     obtain ⟨l,hl,hlw⟩ := mem_image.mp h
-    exact ((mem_filter.mp hl).2.ne) (R.val.witness.injective hlw).symm
+    exact ((mem_filter.mp hl).2.ne) (R.witness.injective hlw).symm
   have hS : EventDependsOn K S := slice_dependsOn hcur i
   have hSJ : EventDependsOn J S := slice_dependsOn (hJ i) i
-  have hHJ : EventDependsOn J H := hB.inter (futureMiss_dependsOn R.val i fun h _ => hJ h)
+  have hHJ : EventDependsOn J H := hB.inter (futureMiss_dependsOn R i fun h _ => hJ h)
   have hsub (D : Finset (Column k q)) (hSD : EventDependsOn D S) (x : Good k q) :
       proj D (saleIndicator U) x =
-        saleIndicator S x - proj D (saleIndicator (R.val.sold i)) x := by
+        saleIndicator S x - proj D (saleIndicator (R.sold i)) x := by
     have heq (y : Good k q) :
-      saleIndicator U y = saleIndicator S y - saleIndicator (R.val.sold i) y :=
-        indicator_sdiff (R.val.inSlice i) y
+      saleIndicator U y = saleIndicator S y - saleIndicator (R.sold i) y :=
+        indicator_sdiff (R.inSlice i) y
     have hD := congrFun (proj_indicator_fixed hSD) x
     rw [← hD]
     simp only [proj,heq,expect_sub_distrib]
   have hgapEq (x : Good k q) : f x - g x =
-      -(proj J (saleIndicator (R.val.sold i)) x - proj K (saleIndicator (R.val.sold i)) x) := by
+      -(proj J (saleIndicator (R.sold i)) x - proj K (saleIndicator (R.sold i)) x) := by
     change proj J (saleIndicator U) x - proj K (saleIndicator U) x = _
     rw [hsub J hSJ x,hsub K hS x]
     ring
   have hgap : energy (fun x => f x-g x) ≤ e^2 := by
-    have h := R.property J hsize hJ i
-    change (∑ x, (projectIndicator J (R.val.sold i) x - projectIndicator K (R.val.sold i) x)^2) /
+    have h := hR J hsize hJ i
+    change (∑ x, (projectIndicator J (R.sold i) x - projectIndicator K (R.sold i) x)^2) /
       Fintype.card (Good k q) ≤ e^2 at h
     simpa only [energy,pairing,← sq,hgapEq,neg_sq,projected_indicator,Fintype.expect_eq_sum_div_card] using h
-  have hObsB : pairing f (saleIndicator (B.piece i)) = inventoryMass (B.piece i \ R.val.sold i) := by
-    have heq : U ∩ B.piece i = B.piece i \ R.val.sold i := by
+  have hObsB : pairing f (saleIndicator B) = inventoryMass (B \ R.sold i) := by
+    have heq : U ∩ B = B \ R.sold i := by
       ext x
       simp only [U,mem_inter,mem_sdiff]
-      exact ⟨fun h => ⟨h.2,h.1.2⟩,fun h => ⟨⟨B.inSlice i h.1,h.2⟩,h.1⟩⟩
-    exact (pairing_proj_indicator J U (B.piece i) hB).trans (congrArg inventoryMass heq)
-  have hObsH : pairing f (saleIndicator H) = inventoryMass (B.chargeAt i) := by
-    have heq : U ∩ H = B.chargeAt i := by
+      exact ⟨fun h => ⟨h.2,h.1.2⟩,fun h => ⟨⟨hSlice h.1,h.2⟩,h.1⟩⟩
+    exact (pairing_proj_indicator J U B hB).trans (congrArg inventoryMass heq)
+  have hObsH : pairing f (saleIndicator H) = inventoryMass ((B \ R.sold i) ∩ futureMissGoods R i) := by
+    have heq : U ∩ H = (B \ R.sold i) ∩ futureMissGoods R i := by
       ext x
-      simp only [U,H,InventoryPieces.chargeAt,futureMissGoods,mem_inter,mem_sdiff,mem_filter,mem_univ,true_and]
-      exact ⟨fun h => ⟨⟨h.2.1,h.1.2⟩,h.2.2⟩,fun h => ⟨⟨B.inSlice i h.1.1,h.1.2⟩,h.1.1,h.2⟩⟩
+      simp only [U,H,mem_inter,mem_sdiff]
+      exact ⟨fun h => ⟨⟨h.2.1,h.1.2⟩,h.2.2⟩,fun h => ⟨⟨hSlice h.1.1,h.1.2⟩,h.1.1,h.2⟩⟩
     exact (pairing_proj_indicator J U H hHJ).trans (congrArg inventoryMass heq)
-  have hErrB := abs_le.mp (abs_pairing_sub_indicator_le f g (B.piece i) he hgap)
+  have hErrB := abs_le.mp (abs_pairing_sub_indicator_le f g B he hgap)
   have hErrH := abs_le.mp (abs_pairing_sub_indicator_le f g H he hgap)
   have hgNonneg (x : Good k q) : 0 ≤ g x := by
     apply expect_nonneg
@@ -177,21 +178,21 @@ theorem slot_charge_of_fiber_lower {k q : ℕ} (R : RegularRecord k q)
     have h := expect_le_expect (s := (univ : Finset (Good k q))) fun x _ => hgBound x
     have hh : (𝔼 x : Good k q, saleIndicator S x) = 1/(k:ℚ) := by
       rw [Fintype.expect_eq_sum_div_card,saleIndicator_sum]
-      exact slice_inventoryMass i (R.val.witness i)
+      exact slice_inventoryMass i (R.witness i)
     rw [hh] at h
     exact h
   have hgFixed : proj K g = g := by
     change proj K (proj K (saleIndicator U)) = _
     rw [proj_comp,inter_self]
-  have hcond : Schedule.lam i * pairing g (saleIndicator (B.piece i)) ≤
+  have hcond : Schedule.lam i * pairing g (saleIndicator B) ≤
       pairing g (saleIndicator H) + δ/(k:ℚ) := by
     have hproj (E : Finset (Good k q)) :
         pairing g (saleIndicator E) = pairing g (proj K (saleIndicator E)) := by
       calc
         _ = pairing (proj K g) (saleIndicator E) := by rw [hgFixed]
         _ = _ := self_adjoint K g (saleIndicator E)
-    rw [hproj (B.piece i), hproj H]
-    have hp : Schedule.lam i * pairing g (proj K (saleIndicator (B.piece i))) ≤
+    rw [hproj B, hproj H]
+    have hp : Schedule.lam i * pairing g (proj K (saleIndicator B)) ≤
         pairing g (proj K (saleIndicator H)) + δ*(𝔼 x, g x) := by
       simp only [pairing,mul_expect,← expect_add_distrib]
       apply expect_le_expect
@@ -204,18 +205,36 @@ theorem slot_charge_of_fiber_lower {k q : ℕ} (R : RegularRecord k q)
     apply hp.trans
     rw [div_eq_mul_inv]
     exact add_le_add le_rfl (by simpa only [one_div] using hmean)
-  have hErrB' : pairing f (saleIndicator (B.piece i)) ≤ pairing g (saleIndicator (B.piece i)) + e := by
+  have hErrB' : pairing f (saleIndicator B) ≤ pairing g (saleIndicator B) + e := by
     linarith only [hErrB.2]
   have hLamErr := mul_le_mul_of_nonneg_left hErrB' (Schedule.lam_mem i).1
   have hLamE := mul_le_mul_of_nonneg_right (Schedule.lam_mem i).2 he
   rw [← hObsB, ← hObsH]
   change _ ≤ pairing f (saleIndicator H) + δ/(k:ℚ) + 2*e
   calc
-    _ ≤ Schedule.lam i * (pairing g (saleIndicator (B.piece i)) + e) := hLamErr
-    _ = Schedule.lam i * pairing g (saleIndicator (B.piece i)) + Schedule.lam i * e := by ring
+    _ ≤ Schedule.lam i * (pairing g (saleIndicator B) + e) := hLamErr
+    _ = Schedule.lam i * pairing g (saleIndicator B) + Schedule.lam i * e := by ring
     _ ≤ (pairing g (saleIndicator H) + δ/(k:ℚ)) + e :=
       add_le_add hcond (by simpa only [one_mul] using hLamE)
     _ ≤ _ := by linarith only [hErrH.1]
+
+
+theorem slot_charge_of_fiber_lower {k q : ℕ} (R : RegularRecord k q)
+    (B : InventoryPieces R.val) (i : Fin k) (J : Finset (Column k q)) (hsize : J.card ≤ 3*k)
+    (hJ : ∀ h, R.val.witness h ∈ J) (hB : EventDependsOn J (B.piece i)) {δ : ℚ}
+    (hδ : 0 ≤ δ)
+    (hFiber :
+      let K := J \ futureWitnessColumns R.val i
+      ∀ x ∈ slice (R.val.witness i) i,
+        Schedule.lam i * proj K (saleIndicator (B.piece i)) x ≤
+          proj K (saleIndicator (B.piece i ∩ futureMissGoods R.val i)) x + δ) :
+    Schedule.lam i * inventoryMass (B.piece i \ R.val.sold i) ≤
+      inventoryMass (B.chargeAt i) + δ/(k:ℚ) + 2*(1/(k:ℚ)^3) := by
+  have he : (B.piece i \ R.val.sold i) ∩ futureMissGoods R.val i = B.chargeAt i := by
+    ext x
+    simp only [mem_inter, futureMissGoods, InventoryPieces.chargeAt, mem_filter, mem_univ, true_and]
+  rw [← he]
+  exact slot_charge_of_fiber_lower_for R.val R.property i (B.piece i) (B.inSlice i) J hsize hJ hB hδ hFiber
 
 end
 end SubadditiveProphet.Construction

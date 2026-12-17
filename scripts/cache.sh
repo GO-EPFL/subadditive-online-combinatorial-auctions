@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-lake exe cache get Mathlib.Tactic Mathlib.Analysis.Complex.Exponential \
-  Mathlib.Analysis.SpecialFunctions.Integrals.Basic \
-  Mathlib.Analysis.SpecialFunctions.Complex.LogBounds Mathlib.Topology.Order.LiminfLimsup
+find SubadditiveProphet -name '*.lean' -exec awk '$1 == "import" && $2 ~ /^Mathlib([.]|$)/ { print $2 }' {} + |
+  sort -u |
+  xargs lake exe cache get

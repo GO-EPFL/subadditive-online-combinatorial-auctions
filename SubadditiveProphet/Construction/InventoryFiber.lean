@@ -1,5 +1,5 @@
 import SubadditiveProphet.Construction.InventoryProjection
-import SubadditiveProphet.Construction.HitEvents
+import SubadditiveProphet.Construction.SliceProbability
 import SubadditiveProphet.HitAssociation
 
 namespace SubadditiveProphet.Construction
@@ -165,6 +165,109 @@ def RealizesInventoryPiece {k q : ℕ} (R : SalesRecord k q) (i : Fin k)
 
 /-- Missing-sale estimate for any piece based on the record's own columns
 and up to two rival paths, including the shared-sale rebate pieces. -/
+theorem slot_charge_of_slice_test {k q width : ℕ} (R : SalesRecord k q)
+    (hR : R.regularFor width) (i : Fin k) {B : Finset (Good k q)}
+    (d : SliceTest i (R.witness i) width) (hOwn : R.witness ∈ d.paths) (hreal : d.realizes B) :
+    Schedule.lam i * inventoryMass (B \ R.sold i) ≤
+      inventoryMass ((B \ R.sold i) ∩ futureMissGoods R i) +
+        (2*(width:ℚ)^2/(k:ℚ)^2 + 2*(1/(k:ℚ)^3)) := by
+  classical
+  have hk := Nat.zero_lt_of_lt i.isLt
+  let ps := d.paths.toFinset
+  have hown : R.witness ∈ ps := List.mem_toFinset.mpr hOwn
+  have hpaths (r : Path k q) (hr : r ∈ d.paths) : r ∈ ps := List.mem_toFinset.mpr hr
+  have hpc : ps.card ≤ width := (List.toFinset_card_le _).trans d.paths_length
+  let J := relevantColumns ps
+  let K := J \ futureWitnessColumns R i
+  let A := fiberLabels K ps
+  have hJ : ∀ h, R.witness h ∈ J := mem_relevantColumns hown
+  have hJC : J.card ≤ width*k :=
+    (relevantColumns_card_le ps).trans (Nat.mul_le_mul_right k hpc)
+  have hDep : EventDependsOn J B := by
+    intro x y hxy
+    have he h : x (R.witness h) = y (R.witness h) := hxy _ (hJ h)
+    have hp := d.accepts_congr (X := fun l j => x l = j) (Y := fun l j => y l = j)
+      (fun r hr j => by rw [hxy _ (mem_relevantColumns (hpaths r hr) j)])
+    rw [hreal x, hreal y, he i, hp]
+  have hA (l : Column k q) : (A l).card ≤ width := (fiberLabels_card_le K ps l).trans hpc
+  have hsum : ∑ l, (A l).card ≤ k*width :=
+    (fiberLabels_card_sum_le K ps).trans (Nat.mul_le_mul_left k hpc)
+  have hError : columnError A ≤ (width:ℚ)^2/k := columnError_le hk A hA hsum
+  have hFiber (x : Good k q) (hx : x ∈ slice (R.witness i) i) :
+      Schedule.lam i * proj K (saleIndicator B) x ≤
+        proj K (saleIndicator (B ∩ futureMissGoods R i)) x + 2*(width:ℚ)^2/k := by
+    let f (z : Finset (Σ l, A l)) : ℚ :=
+      if d.accepts (fiberOracle K x A z) then 1 else 0
+    let g (z : Finset (Σ l, A l)) : ℚ :=
+      if ∀ h, i < h → ¬fiberOracle K x A z (R.witness h) h then 1 else 0
+    let u : ℚ := 1/(k:ℚ)
+    have hu : 0 ≤ u := by dsimp [u]; positivity
+    have hu' : u ≤ 1 := div_le_self (by norm_num) (by exact_mod_cast hk)
+    let D : Law (Finset (Σ l, A l)) := independentHits u hu hu'
+    let C := categoricalColumns hk A
+    have hf : Antitone f := by
+      apply indicator_antitone
+      intro s t hst ht
+      exact d.accepts_antitone (fun _ _ => fiberOracle_mono hst) ht
+    have hg : Antitone g := by
+      apply indicator_antitone
+      intro s t hst ht h hh hhit
+      exact ht h hh (fiberOracle_mono hst hhit)
+    have hgD : D.expect g = Schedule.lam i :=
+      fiber_future_independent hk R i J x A
+        (fun h hh => mem_fiberLabels hown (future_not_fixed R i J hh))
+    have hf01 (z) : f z ∈ Set.Icc 0 1 := indicator_bounds _
+    have hg01 (z) : g z ∈ Set.Icc 0 1 := indicator_bounds _
+    have hfg01 (z) : f z * g z ∈ Set.Icc 0 1 :=
+      ⟨mul_nonneg (hf01 z).1 (hg01 z).1,mul_le_one₀ (hf01 z).2 (hg01 z).1 (hg01 z).2⟩
+    have hfApprox : C.expect f - D.expect f ≤ columnError A :=
+      (abs_le.mp (categorical_columns_expect_error hk A f hf01)).2
+    have hfgApprox : -columnError A ≤ C.expect (fun z => f z * g z) -
+        D.expect (fun z => f z * g z) :=
+      (abs_le.mp (categorical_columns_expect_error hk A _ hfg01)).1
+    have hHarris := harris_hits_antitone hu hu' f g hf hg
+    change D.expect f * D.expect g ≤ D.expect _ at hHarris
+    rw [hgD, mul_comm] at hHarris
+    have hscaled := mul_le_mul_of_nonneg_left hfApprox (Schedule.lam_mem i).1
+    have hle := mul_le_of_le_one_left (columnError_nonneg A) (Schedule.lam_mem i).2
+    have hEstimate : Schedule.lam i * C.expect f ≤ C.expect (fun z => f z * g z) + 2*(width:ℚ)^2/k := by
+      simp only [div_eq_mul_inv] at hError ⊢
+      nlinarith only [hError,hscaled,hle,hHarris,hfgApprox]
+    have hob (y : Good k q) (r : Path k q) (hr : r ∈ ps) (j : Fin k) :
+        fiberOracle K x A (sigmaHitsEquiv (fun l => observedHits (A l) (y l))) (r j) j ↔
+          splice K x y (r j) = j :=
+      fiberOracle_word K x y A (r j) j (mem_fiberLabels hr)
+    have hmemB (y : Good k q) :
+        d.accepts (fiberOracle K x A (sigmaHitsEquiv (fun l => observedHits (A l) (y l)))) ↔
+          splice K x y ∈ B := by
+      rw [hreal]
+      have hKcur : R.witness i ∈ K := current_fixed R i J (hJ i)
+      have hval : splice K x y (R.witness i) = i := by
+        rw [splice,if_pos hKcur,mem_slice.mp hx]
+      simp only [hval, true_and]
+      exact d.accepts_congr (fun r hr j => hob y r (hpaths r hr) j)
+    have hmemF (y : Good k q) :
+        (∀ h, i < h → ¬fiberOracle K x A (sigmaHitsEquiv (fun l => observedHits (A l) (y l)))
+          (R.witness h) h) ↔ splice K x y ∈ futureMissGoods R i := by
+      simp only [futureMissGoods,mem_filter,mem_univ,true_and,hob y R.witness hown]
+    have hfEq : C.expect f = proj K (saleIndicator B) x :=
+      categorical_expect_fiber hk K x A f _ (fun y => if_congr (hmemB y) rfl rfl)
+    have hfgEq : C.expect (fun z => f z*g z) =
+        proj K (saleIndicator (B ∩ futureMissGoods R i)) x := by
+      apply categorical_expect_fiber hk K x A _ _
+      intro y
+      dsimp only [f,g]
+      rw [if_congr (hmemB y) rfl rfl, if_congr (hmemF y) rfl rfl]
+      by_cases hB : splice K x y ∈ B <;>
+        by_cases hF : splice K x y ∈ futureMissGoods R i <;> simp [saleIndicator,hB,hF]
+    rw [hfEq,hfgEq] at hEstimate
+    exact hEstimate
+  have hSlice : B ⊆ slice (R.witness i) i := fun x hx => mem_slice.mpr ((hreal x).mp hx).1
+  have h := slot_charge_of_fiber_lower_for R hR i B hSlice J hJC hJ hDep
+    (δ := 2*(width:ℚ)^2/k) (by positivity) hFiber
+  simpa only [div_div, ← pow_two, add_assoc] using h
+
+
 theorem slot_charge_of_rival_piece {k q : ℕ} (R : RegularRecord k q)
     (B : InventoryPieces R.val) (i : Fin k)
     (hpiece : B.piece i = ∅ ∨ ∃ p, RealizesInventoryPiece R.val i p (B.piece i)) :

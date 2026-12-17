@@ -73,23 +73,24 @@ theorem sliceValue_le_offered_rebate {k q : ℕ} (i : Fin k) (col : Column k q)
 
 /-- If every full slice has the indicated value, the early prophet can earn
 the sum by choosing the common usable column of the realized type profile. -/
-theorem common_partition_prophet_lower {k q : ℕ} (hq : 0 < q) (lower : Fin k → ℚ)
-    (hLower : ∀ i (col : Column k q), lower i ≤ (sliceValue i col).value (slice col i)) :
-    ∑ i, lower i ≤ prophet (List.ofFn fun i : Fin k => earlyBuyer i hq) univ := by
+theorem common_partition_prophet_lower_for {k q : ℕ}
+    (v : Fin k → Column k q → Valuation (Good k q)) (hq : 0 < q) (lower : Fin k → ℚ)
+    (hLower : ∀ i (col : Column k q), lower i ≤ (v i col).value (slice col i)) :
+    ∑ i, lower i ≤ prophet (List.ofFn fun i : Fin k => sliceBuyer v i hq) univ := by
   classical
-  let bs := List.ofFn fun i : Fin k => earlyBuyer i hq
+  let bs := List.ofFn fun i : Fin k => sliceBuyer v i hq
   apply le_profileExpectation_of_profiles bs
   intro vs hvs
   have hlen : vs.length = k := by simpa [bs] using hvs.length_eq.symm
   have htypes (i : Fin k) : ∃ t : Fin q,
-      (earlyBuyer i hq).valuation t = vs[i.val]'(by simp [hlen]) := by
+      (sliceBuyer v i hq).valuation t = vs[i.val]'(by simp [hlen]) := by
     have hb : i.val < bs.length := by simp [bs]
-    have he : bs[i.val] = earlyBuyer i hq := by simp [bs, List.getElem_ofFn]
+    have he : bs[i.val] = sliceBuyer v i hq := by simp [bs, List.getElem_ofFn]
     have hi := hvs.get (i := i.val) hb (by simp [hlen])
     simp only [List.get_eq_getElem] at hi
     rwa [he] at hi
   choose types ht using htypes
-  let allocation := List.ofFn fun i : Fin k => ((earlyBuyer i hq).valuation (types i), slice types i)
+  let allocation := List.ofFn fun i : Fin k => ((sliceBuyer v i hq).valuation (types i), slice types i)
   have hval : allocation.map Prod.fst = vs := by
     rw [List.map_ofFn]
     apply List.ext_getElem
@@ -109,8 +110,13 @@ theorem common_partition_prophet_lower {k q : ℕ} (hq : 0 < q) (lower : Fin k �
   have husable : usable i (types i) types := rfl
   haveI : Nonempty {col : Column k q // usable i (types i) col} := ⟨⟨types, husable⟩⟩
   have hs := le_sup' (fun col : {col : Column k q // usable i (types i) col} =>
-    (sliceValue i col.val).value (slice types i)) (mem_univ ⟨types, husable⟩)
+    (v i col.val).value (slice types i)) (mem_univ ⟨types, husable⟩)
   exact (hLower i types).trans hs
+
+theorem common_partition_prophet_lower {k q : ℕ} (hq : 0 < q) (lower : Fin k → ℚ)
+    (hLower : ∀ i (col : Column k q), lower i ≤ (sliceValue i col).value (slice col i)) :
+    ∑ i, lower i ≤ prophet (List.ofFn fun i : Fin k => earlyBuyer i hq) univ :=
+  common_partition_prophet_lower_for sliceValue hq lower hLower
 
 /-- The common partition in the low state and the full-inventory cover value
 in the high state give additive contributions to expected prophet welfare. -/

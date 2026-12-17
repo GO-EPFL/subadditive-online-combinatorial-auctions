@@ -28,28 +28,9 @@ theorem slice_inventoryMass {k q : ℕ} (i : Fin k) (col : Column k q) :
 
 theorem opportunities_inventoryMass {k q : ℕ} (R : SalesRecord k q) (hk : 0 < k) :
     inventoryMass (opportunities R) = Schedule.c k := by
-  have hdim : k ≤ q^k := by simpa [Column] using Fintype.card_le_of_injective R.witness R.witness.injective
-  have hmiss := card_sdiff_add_card_eq_card (subset_univ (opportunities R))
-  rw [missed_card,card_univ,card_goods] at hmiss
-  have hmk : (k : ℚ)^(q^k) = (k : ℚ)^(q^k-k)*(k : ℚ)^k := by
-    rw [←pow_add,Nat.sub_add_cancel hdim]
-  have hn : (k:ℚ) ≠ 0 := by positivity
-  have hm : (0 : ℚ) < Fintype.card (Good k q) := by exact_mod_cast inventoryGoods_pos (q := q) hk
-  have hw : Schedule.w k = ((k-1:ℕ):ℚ)/k := by
-    simp [Schedule.w,Nat.cast_sub hk]
-    field_simp
   unfold inventoryMass
-  apply (div_eq_iff hm.ne').mpr
-  rw [mul_comm,card_goods,Schedule.c,Schedule.r,hw,div_pow]
-  push_cast
-  have hc : (((k-1:ℕ):ℚ)^k*(k:ℚ)^(q^k-k))+(opportunities R).card = (k:ℚ)^(q^k) := by
-    exact_mod_cast hmiss
-  rw [hmk] at hc ⊢
-  have he : (k:ℚ)^(q^k-k)*(k:ℚ)^k * (1-((k-1:ℕ):ℚ)^k/(k:ℚ)^k) =
-      (k:ℚ)^(q^k-k)*(k:ℚ)^k - ((k-1:ℕ):ℚ)^k*(k:ℚ)^(q^k-k) := by
-    field_simp
-  rw [he]
-  linarith
+  rw [opportunities_card_eq R hk]
+  exact mul_div_cancel_left₀ _ (by exact_mod_cast (inventoryGoods_pos (q := q) hk).ne')
 
 /-- The local rebate, clipped at the count of sale opportunities it discounts. -/
 def effectiveInventoryRebate {k q : ℕ} (i : Fin k) (col : Column k q)
@@ -166,6 +147,54 @@ def allHitReturned {ι : Type} {k q : ℕ} (J : Finset ι) (R : ι → SalesReco
   exact univ.filter fun x =>
     (∀ j ∈ J, x ∈ opportunities (R j)) ∧ ∃ j ∈ J, x ∈ (B j).charged
 
+/-- The itemwise charging inequality applies to any local valuation whose
+credited welfare is bounded by the net rebate estimates. -/
+theorem cover_cost_ge_charged_budget {ι : Type} {k q : ℕ}
+    (hk : 0 < k) (J : Finset ι) (R : ι → SalesRecord k q)
+    (charge : ι → Finset (Good k q)) (paid rebate error : ι → ℚ) (P : ℚ)
+    (hcover : (univ : Finset (Good k q)) ⊆ J.biUnion (fun j => (R j).leftover))
+    (hcharge : ∀ j ∈ J, charge j ⊆ opportunities (R j) \ univ.biUnion (R j).sold)
+    (hpaid : ∀ j ∈ J, P + rebate j - error j ≤ paid j +
+      inventoryMass (univ.biUnion (R j).sold) + inventoryMass (charge j)) :
+    (J.card : ℚ)*(P-Schedule.c k) + inventoryMass (allHitGoods J R) +
+      (∑ j ∈ J, rebate j) - (∑ j ∈ J, error j) -
+        inventoryMass (univ.filter fun x => x ∈ allHitGoods J R ∧ ∃ j ∈ J, x ∈ charge j) ≤
+      ∑ j ∈ J, paid j := by
+  classical
+  let m : ℚ := Fintype.card (Good k q)
+  have hm : 0 < m := Nat.cast_pos.mpr (inventoryGoods_pos (q := q) hk)
+  let sold (j : ι) := univ.biUnion (R j).sold
+  let possible (j : ι) := opportunities (R j)
+  let common := allHitGoods J R
+  let returned := univ.filter fun x => x ∈ common ∧ ∃ j ∈ J, x ∈ charge j
+  have hsold (j : ι) : sold j ⊆ possible j := by
+    intro x hx
+    obtain ⟨i,_,hi⟩ := mem_biUnion.mp hx
+    exact mem_biUnion.mpr ⟨i,mem_univ _,(R j).inSlice i hi⟩
+  have hcap := total_capacity_with_charges univ J possible sold charge
+    (fun _ _ => subset_univ _) (fun j _ => hsold j) hcharge (by
+      intro x hx
+      obtain ⟨j,hj,hr⟩ := mem_biUnion.mp (hcover hx)
+      exact ⟨j,hj,(mem_sdiff.mp hr).2⟩)
+  have hreturned : (univ.filter fun x => (∀ j ∈ J, x ∈ possible j) ∧ ∃ j ∈ J, x ∈ charge j) =
+      returned := by
+    ext x
+    simp [returned, common, allHitGoods, possible]
+  rw [hreturned] at hcap
+  have hcapQ :
+      (∑ j ∈ J, ((sold j).card : ℚ)) + (∑ j ∈ J, ((charge j).card : ℚ)) + (common.card : ℚ) ≤
+        (∑ j ∈ J, ((possible j).card : ℚ)) + (returned.card : ℚ) := by
+    exact_mod_cast hcap
+  have hcapMass := div_le_div_of_nonneg_right hcapQ hm.le
+  simp only [add_div,sum_div] at hcapMass
+  change (∑ j ∈ J, inventoryMass (sold j)) + (∑ j ∈ J, inventoryMass (charge j)) +
+    inventoryMass common ≤ (∑ j ∈ J, inventoryMass (possible j)) + inventoryMass returned at hcapMass
+  simp only [possible, opportunities_inventoryMass _ hk, sum_const,nsmul_eq_mul] at hcapMass
+  have hsum := sum_le_sum hpaid
+  simp only [sum_add_distrib,sum_sub_distrib,sum_const,nsmul_eq_mul] at hsum
+  change _ + inventoryMass common + _ - _ - inventoryMass returned ≤ _
+  linarith only [hsum,hcapMass]
+
 /-- Every full cover by records pays the opening margin, the common-hit
 deduction, and the net local rebates. Each all-hit good returns at most one
 sale, regardless of how many selected pieces charge it. -/
@@ -186,27 +215,6 @@ theorem full_inventory_price_ge_charged_budget {ι : Type} {k q : ℕ}
   have hm : 0 < m := Nat.cast_pos.mpr (inventoryGoods_pos (q := q) hk')
   let sold (j : ι) := univ.biUnion (R j).val.sold
   let charge (j : ι) := (B j).charged
-  let possible (j : ι) := opportunities (R j).val
-  let common := allHitGoods J (fun j => (R j).val)
-  let returned := allHitReturned J (fun j => (R j).val) B
-  have hsold (j : ι) : sold j ⊆ possible j := by
-    intro x hx
-    obtain ⟨i,_,hi⟩ := mem_biUnion.mp hx
-    exact mem_biUnion.mpr ⟨i,mem_univ _,(R j).val.inSlice i hi⟩
-  have hcap := total_capacity_with_charges univ J possible sold charge
-    (fun _ _ => subset_univ _) (fun j _ => hsold j) (fun j _ => (B j).charged_subset) (by
-      intro x hx
-      obtain ⟨j,hj,hr⟩ := mem_biUnion.mp (hcover hx)
-      exact ⟨j,hj,(mem_sdiff.mp hr).2⟩)
-  have hcapQ :
-      (∑ j ∈ J, ((sold j).card : ℚ)) + (∑ j ∈ J, ((charge j).card : ℚ)) + (common.card : ℚ) ≤
-        (∑ j ∈ J, ((possible j).card : ℚ)) + (returned.card : ℚ) := by
-    exact_mod_cast hcap
-  have hcapMass := div_le_div_of_nonneg_right hcapQ hm.le
-  simp only [add_div,sum_div] at hcapMass
-  change (∑ j ∈ J, inventoryMass (sold j)) + (∑ j ∈ J, inventoryMass (charge j)) +
-    inventoryMass common ≤ (∑ j ∈ J, inventoryMass (possible j)) + inventoryMass returned at hcapMass
-  simp only [possible, opportunities_inventoryMass _ hk', sum_const,nsmul_eq_mul] at hcapMass
   have hrec (j : ι) (hj : j ∈ J) :
       recordCredit (R j).val / m ≤ inventoryMass (sold j) -
         (∑ i, effectiveInventoryRebate i ((R j).val.witness i) ((B j).piece i) / (k : ℚ)) +
@@ -224,8 +232,6 @@ theorem full_inventory_price_ge_charged_budget {ι : Type} {k q : ℕ}
       rw [← sum_div, ← Nat.cast_sum, card_biUnion (fun i _ l _ hil => (R j).val.disjoint i l hil)],
       ← (B j).mass_charged] at hsum
     simpa [recordCredit, sum_div, charge] using hsum
-  have hcredits := sum_le_sum hrec
-  simp only [sum_add_distrib,sum_sub_distrib] at hcredits
   have hprice (j : ι) (hj : j ∈ J) :
       Schedule.opening k - recordCredit (R j).val/m ≤ (finalMenu k q).price (some (R j))/m := by
     have h := div_le_div_of_nonneg_right
@@ -235,11 +241,17 @@ theorem full_inventory_price_ge_charged_budget {ι : Type} {k q : ℕ}
       change m * Schedule.opening k / m = _
       rw [mul_comm, mul_div_cancel_right₀ _ hm.ne']
     rwa [sub_div, hP] at h
-  have hprices := sum_le_sum hprice
-  simp only [sum_sub_distrib,sum_const,nsmul_eq_mul] at hprices
-  change _ ≤ ∑ j ∈ J, (finalMenu k q).price (some (R j))/m
-  linarith only [hcapMass,hcredits,hprices]
 
+  have hCore := cover_cost_ge_charged_budget hk' J (fun j => (R j).val) charge
+    (fun j => (finalMenu k q).price (some (R j))/m)
+    (fun j => ∑ i, effectiveInventoryRebate i ((R j).val.witness i) ((B j).piece i) / (k : ℚ))
+    (fun j => ∑ i, ε j i) (Schedule.opening k) hcover (fun j _ => (B j).charged_subset)
+    (fun j hj => by linarith only [hrec j hj, hprice j hj])
+  have hReturn : (univ.filter fun x => x ∈ allHitGoods J (fun j => (R j).val) ∧
+      ∃ j ∈ J, x ∈ charge j) = allHitReturned J (fun j => (R j).val) B := by
+    ext x
+    simp [allHitReturned, allHitGoods, charge]
+  rwa [hReturn] at hCore
 
 theorem not_mem_opportunities_iff_misses {k q : ℕ} (R : SalesRecord k q) (x : Good k q) :
     x ∉ opportunities R ↔ misses R.witness x := by
@@ -260,6 +272,41 @@ theorem allHitReturned_empty_of_missed_rival {ι : Type} {k q : ℕ}
 
 /-- A bounded optimal menu cover reduces the full-inventory price to its
 explicit whole-market option or a comparably sized family of regular records. -/
+theorem cover_value_lower_from_record_budget {α ι : Type} [Fintype α] [DecidableEq α]
+    [Fintype (Option ι)] (C : CoverMenu α (Option ι)) (N : ℕ) {L : ℚ}
+    (hmin : ∃ J : Finset (Option ι), C.covers J univ ∧ C.value univ = C.cost J ∧ J.card ≤ N)
+    (hwhole : L ≤ C.price none / Fintype.card α)
+    (hbudget : ∀ J : Finset ι, J.card ≤ N →
+      (univ : Finset α) ⊆ J.biUnion (fun r => C.piece (some r)) →
+      L ≤ ∑ r ∈ J, C.price (some r) / Fintype.card α) :
+    L ≤ C.value univ / Fintype.card α := by
+  classical
+  obtain ⟨J,hcov,hcost,hcard⟩ := hmin
+  let M : ℚ := Fintype.card α
+  have hM : 0 ≤ M := Nat.cast_nonneg _
+  rw [hcost, CoverMenu.cost, sum_div]
+  by_cases hn : none ∈ J
+  · apply hwhole.trans
+    exact single_le_sum (fun r _ => div_nonneg (C.nonneg r) hM) hn
+  · let e : ι ↪ Option (ι) :=
+      ⟨some, Option.some_injective _⟩
+    let T := J.preimage e e.injective.injOn
+    have hm : T.map e = J := by
+      ext r
+      cases r with
+      | none => simp [e,hn]
+      | some r => simp [T,e,Finset.mem_preimage]
+    have hc : T.card ≤ N := by
+      rwa [← card_map e, hm]
+    have hT : (univ : Finset α) ⊆ T.biUnion (fun r => C.piece (some r)) := by
+      intro x hx
+      obtain ⟨p,hp,hxp⟩ := mem_biUnion.mp (hcov hx)
+      rw [← hm] at hp
+      obtain ⟨r,hr,rfl⟩ := mem_map.mp hp
+      exact mem_biUnion.mpr ⟨r,hr,hxp⟩
+    rw [← hm, sum_map]
+    exact hbudget T hc hT
+
 theorem lastValue_lower_from_cover_budget {k q N : ℕ} {L : ℚ}
     (hmin : ∃ J : Finset (Option (RegularRecord k q)),
       (finalMenu k q).covers J univ ∧ (lastValue k q).value univ = (finalMenu k q).cost J ∧
@@ -270,31 +317,8 @@ theorem lastValue_lower_from_cover_budget {k q N : ℕ} {L : ℚ}
       L ≤ ∑ r ∈ J, (finalMenu k q).price (some r) / Fintype.card (Good k q)) :
     L ≤ (lastValue k q).value univ / Fintype.card (Good k q) := by
   classical
-  obtain ⟨J,hcov,hcost,hcard⟩ := hmin
-  let M : ℚ := Fintype.card (Good k q)
-  have hM : 0 ≤ M := Nat.cast_nonneg _
-  rw [hcost, CoverMenu.cost, sum_div]
-  by_cases hn : none ∈ J
-  · apply hwhole.trans
-    exact single_le_sum (fun r _ => div_nonneg ((finalMenu k q).nonneg r) hM) hn
-  · let e : RegularRecord k q ↪ Option (RegularRecord k q) :=
-      ⟨some, Option.some_injective _⟩
-    let T := J.preimage e e.injective.injOn
-    have hm : T.map e = J := by
-      ext r
-      cases r with
-      | none => simp [e,hn]
-      | some r => simp [T,e,Finset.mem_preimage]
-    have hc : T.card ≤ N := by
-      rwa [← card_map e, hm]
-    have hT : (univ : Finset (Good k q)) ⊆ T.biUnion (fun r => r.val.leftover) := by
-      intro x hx
-      obtain ⟨p,hp,hxp⟩ := mem_biUnion.mp (hcov hx)
-      rw [← hm] at hp
-      obtain ⟨r,hr,rfl⟩ := mem_map.mp hp
-      exact mem_biUnion.mpr ⟨r,hr,hxp⟩
-    rw [← hm, sum_map]
-    exact hbudget T hc hT
+  letI := Fintype.ofFinite (Option (RegularRecord k q))
+  exact cover_value_lower_from_record_budget (finalMenu k q) N hmin hwhole hbudget
 
 end
 end SubadditiveProphet.Construction

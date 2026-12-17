@@ -6,12 +6,12 @@ open Finset
 
 variable {Ω ι : Type} [Fintype Ω] [DecidableEq ι]
 
-theorem four_budget_when_near_small (P : Law Ω) (hits : Ω → Finset ι) (base : ℚ)
-    (rebate : Finset ι → ι → ℚ) (J : Finset ι) (hJ : J.card = 4) (error : ℝ)
+theorem four_budget_when_near_small_with_gap (P : Law Ω) (hits : Ω → Finset ι) (base : ℚ)
+    (rebate : Finset ι → ι → ℚ) (J : Finset ι) (hJ : J.card = 4) (target gap error : ℝ)
     (hm : ∀ a ∈ J, ∀ b ∈ J.erase a, rebate (J.erase a) b ≤ rebate J b)
-    (hprev : ∀ a ∈ J, G-(27/10000+beta)-error ≤ (deletionBudget P hits base rebate (J.erase a) : ℝ))
-    (hsmall : (nearWholeHitProbability P hits J : ℝ) ≤ G-4*(27/10000+beta)+error) :
-    G-(5/3)*error ≤ (deletionBudget P hits base rebate J : ℝ) := by
+    (hprev : ∀ a ∈ J, target-gap-error ≤ (deletionBudget P hits base rebate (J.erase a) : ℝ))
+    (hsmall : (nearWholeHitProbability P hits J : ℝ) ≤ target-4*gap+error) :
+    target-(5/3)*error ≤ (deletionBudget P hits base rebate J : ℝ) := by
   have hrec := (Rat.cast_le (K := ℝ)).mpr
     (deletionBudget_recurrence P hits base rebate J (card_pos.mp (by omega)) hm)
   push_cast at hrec
@@ -19,6 +19,14 @@ theorem four_budget_when_near_small (P : Law Ω) (hits : Ω → Finset ι) (base
   simp only [sum_const,nsmul_eq_mul,hJ,Nat.cast_ofNat] at hsum
   norm_num [hJ] at hrec
   linarith only [hrec,hsum,hsmall]
+
+theorem four_budget_when_near_small (P : Law Ω) (hits : Ω → Finset ι) (base : ℚ)
+    (rebate : Finset ι → ι → ℚ) (J : Finset ι) (hJ : J.card = 4) (error : ℝ)
+    (hm : ∀ a ∈ J, ∀ b ∈ J.erase a, rebate (J.erase a) b ≤ rebate J b)
+    (hprev : ∀ a ∈ J, G-(27/10000+beta)-error ≤ (deletionBudget P hits base rebate (J.erase a) : ℝ))
+    (hsmall : (nearWholeHitProbability P hits J : ℝ) ≤ G-4*(27/10000+beta)+error) :
+    G-(5/3)*error ≤ (deletionBudget P hits base rebate J : ℝ) :=
+  four_budget_when_near_small_with_gap P hits base rebate J hJ G (27/10000+beta) error hm hprev hsmall
 
 /-- For bounded record count, the deletion induction preserves a uniform
 vanishing error. Only the four-record base case and the high-near-hit branch

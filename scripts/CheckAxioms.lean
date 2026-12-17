@@ -5,6 +5,18 @@ import Lean.Util.CollectAxioms
 
 namespace SubadditiveProphet.Verification
 
+example : 0.443766804040881 < Refined.ratio ∧ Refined.ratio < 0.443766804040883 :=
+  Refined.ratio_interval
+
+example : HasStrictCompetitiveUpperBound 0.443766804040883 :=
+  Refined.competitive_upper_bound
+
+example : HasStrictCompetitiveUpperBound ((4 : ℝ) / 9 - 1 / 1500) :=
+  Refined.competitive_upper_bound_gap
+
+example : ∃ ε : ℝ, 0 < ε ∧ HasStrictCompetitiveUpperBound ((4 : ℝ) / 9 - ε) :=
+  ⟨1 / 1500, by norm_num, Refined.competitive_upper_bound_gap⟩
+
 example : 0.444210995037079 < rho ∧ rho < 0.444210995037080 := rho_interval
 example : 0.444210995037080 < (4 : ℝ) / 9 := cutoff_lt_four_ninths
 example : HasStrictCompetitiveUpperBound 0.444210995037080 :=

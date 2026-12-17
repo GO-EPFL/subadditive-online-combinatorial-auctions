@@ -10,4 +10,5 @@ import SubadditiveProphet.Integrals
 import SubadditiveProphet.LocalAnalysis
 import SubadditiveProphet.Prophet
 import SubadditiveProphet.RealPolicies
+import SubadditiveProphet.Refined.Theorem
 import SubadditiveProphet.Separation

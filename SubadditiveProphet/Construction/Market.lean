@@ -71,13 +71,17 @@ def sliceValue {k q} (i : Fin k) (col : Column k q) : Valuation (Good k q) := by
   let discounted := (localMenu i col).valuation.scale (Schedule.lam i) (Schedule.lam_mem i).1
   exact (((linear.add discounted).restrictTo (slice col i)).scale h (Nat.cast_nonneg _))
 
-def earlyBuyer {k q} (i : Fin k) (hq : 0 < q) : Buyer (Good k q) where
+def sliceBuyer {k q} (v : Fin k → Column k q → Valuation (Good k q))
+    (i : Fin k) (hq : 0 < q) : Buyer (Good k q) where
   typeCount := q
   law := Law.uniform q hq
   valuation t := by
     classical
     letI : Nonempty {col : Column k q // usable i t col} := ⟨⟨fun _ => t,rfl⟩⟩
-    exact Valuation.maximum fun col : {col : Column k q // usable i t col} => sliceValue i col.val
+    exact Valuation.maximum fun col : {col : Column k q // usable i t col} => v i col.val
+
+def earlyBuyer {k q} (i : Fin k) (hq : 0 < q) : Buyer (Good k q) :=
+  sliceBuyer sliceValue i hq
 
 private instance {k q} : Finite (SalesRecord k q) := by
   apply Finite.of_injective (fun R : SalesRecord k q => (R.witness, R.sold))

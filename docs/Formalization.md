@@ -2,11 +2,20 @@
 
 This guide accompanies **The 4/9 Prophet Inequality Fails for Subadditive Online Combinatorial Auctions**. See the [README](../README.md) for the build and verification commands.
 
-The manuscript's Theorem 1 gives an absolute constant $\varepsilon>0$ and a sequence of independent finite markets with normalized monotone subadditive rational valuations whose limsup welfare ratio is strictly below $4/9-\varepsilon$. The theorem `Construction.competitive_upper_bound` proves the stronger decimal bound $0.444210995037080$. The public check verifies the explicit choice $\varepsilon=1/4300$ by exact arithmetic and derives the existential statement in Theorem 1. The Lean bound also requires eventual strict positivity of expected prophet welfare. [Statement](../SubadditiveProphet/UpperBound.lean) · [Paper bound check](../scripts/CheckAxioms.lean)
+Theorem 1 gives an absolute constant $\varepsilon>0$ and a sequence of finite markets with independent, normalized, monotone, subadditive rational valuations. The limsup of the optimal online-to-prophet welfare ratio is strictly below $4/9-\varepsilon$. Expected prophet welfare is eventually strictly positive.
 
-## Results checked by Lean
+| Refined result | Lean declaration |
+| --- | --- |
+| Strict bound of $0.443766804040883$ | [Refined.competitive_upper_bound](../SubadditiveProphet/Refined/Theorem.lean) |
+| Theorem 1 with $\varepsilon=1/1500$ | [Refined.competitive_upper_bound_gap](../SubadditiveProphet/Refined/Theorem.lean) |
+| Strict enclosure of the limiting ratio and exact gap comparison | [Refined.ratio_interval and Refined.cutoff_lt_four_ninths_sub_gap](../SubadditiveProphet/Refined/Constants.lean) |
+| Combination of the cover bounds | [Refined.upper_bound_of_aligned_cover_cases](../SubadditiveProphet/Refined/Assembly.lean) |
 
-The declarations below are in the namespace `SubadditiveProphet`.
+The [construction overview](RefinedBound.md) explains the change to the early valuations and its effect on the full cover. The theorem uses the same [market model and definition of a strict competitive upper bound](../SubadditiveProphet/UpperBound.lean) as the earlier proof.
+
+## Earlier bound and shared infrastructure
+
+The declarations below are in the namespace `SubadditiveProphet`. The library also formalizes the earlier upper bound of $0.444210995037080$. [Earlier theorem](../SubadditiveProphet/Main.lean)
 
 | Manuscript argument | Lean declarations |
 | --- | --- |

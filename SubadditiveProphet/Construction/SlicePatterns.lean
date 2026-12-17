@@ -27,25 +27,20 @@ def slicePatternGoods (i : Fin k) (col : Column k q) (A : Column k q → Finset 
 /-- The categorical-to-Bernoulli comparison for a whole set of asynchronous
 date patterns costs one error. It does not pay the error separately for each
 tuple of eligible dates. -/
-theorem slicePatternGoods_mass_approx (J : Finset ι) (W : ι → Path k q) (dates : ι → Finset (Fin k))
+theorem slicePatternGoods_mass_error (J : Finset ι) (W : ι → Path k q) (dates : ι → Finset (Fin k))
     (i : Fin k) (col : Column k q) :
     let A := maskedSliceLabels J W dates col
     ∀ patterns : Finset (Finset (Σ l, A l)),
       |sliceMass i col (slicePatternGoods i col A patterns) -
         (∑ s ∈ patterns, (1/(k:ℚ))^s.card * (Schedule.w k)^(Fintype.card (Σ l, A l)-s.card))| ≤
-        (J.card:ℚ)^2/(k:ℚ) := by
+        columnError A := by
   classical
   intro A patterns
   have hk := Nat.zero_lt_of_lt i.isLt
   let f (t : Finset (Σ l, A l)) : ℚ := if t ∈ patterns then 1 else 0
   have hf (t) : f t ∈ Set.Icc 0 1 := by dsimp [f]; split_ifs <;> norm_num
-  have hA (l) : A l ⊆ maskedLabels J W dates l := maskedSliceLabels_subset J W dates col l
-  have hMax (l) : (A l).card ≤ J.card :=
-    (card_le_card (hA l)).trans (maskedLabels_card_le J W dates l)
-  have hCount : ∑ l, (A l).card ≤ k*J.card := by
-    exact (sum_le_sum fun l _ => card_le_card (hA l)).trans <|
-      (sum_maskedLabels_card J W dates).trans_le (maskedTestCount_le J W dates)
-  have hError := (categorical_columns_expect_error hk A f hf).trans (columnError_le hk A hMax hCount)
+  have hError := categorical_columns_expect_error hk A f hf
+  dsimp only at hError
   let B := slicePatternGoods i col A patterns
   have hEq (x : Good k q) :
       sigmaHitsEquiv (fun l => observedHits (A l) (x l)) =
@@ -77,6 +72,24 @@ theorem slicePatternGoods_mass_approx (J : Finset ι) (W : ι → Path k q) (dat
     simp only [Law.expect,independentHits,f,mul_ite,mul_one,mul_zero,independent,Schedule.w]
     rw [sum_ite_mem,univ_inter]
   rwa [hC,hD] at hError
+
+
+theorem slicePatternGoods_mass_approx (J : Finset ι) (W : ι → Path k q) (dates : ι → Finset (Fin k))
+    (i : Fin k) (col : Column k q) :
+    let A := maskedSliceLabels J W dates col
+    ∀ patterns : Finset (Finset (Σ l, A l)),
+      |sliceMass i col (slicePatternGoods i col A patterns) -
+        (∑ s ∈ patterns, (1/(k:ℚ))^s.card * (Schedule.w k)^(Fintype.card (Σ l, A l)-s.card))| ≤
+        (J.card:ℚ)^2/(k:ℚ) := by
+  intro A patterns
+  have hk := Nat.zero_lt_of_lt i.isLt
+  have hA (l) : A l ⊆ maskedLabels J W dates l := maskedSliceLabels_subset J W dates col l
+  have hMax (l) : (A l).card ≤ J.card :=
+    (card_le_card (hA l)).trans (maskedLabels_card_le J W dates l)
+  have hCount : ∑ l, (A l).card ≤ k*J.card := by
+    exact (sum_le_sum fun l _ => card_le_card (hA l)).trans <|
+      (sum_maskedLabels_card J W dates).trans_le (maskedTestCount_le J W dates)
+  exact (slicePatternGoods_mass_error J W dates i col patterns).trans (columnError_le hk A hMax hCount)
 
 /-- Exact test-pattern sums of fixed cardinality simplify to one odds
 factor per hit and the cardinality of the eligible pattern family. -/

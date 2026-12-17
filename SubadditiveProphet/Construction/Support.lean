@@ -46,12 +46,11 @@ theorem projected_indicator {k q : ℕ} [NeZero k] (J : Finset (Column k q))
   have he := (div_left_inj' hn).mp h
   linarith only [he,mul_comm (fiber.card:ℚ) (proj J (saleIndicator T) x)]
 
-/-- A sale set has at most 3 k⁷ protected columns. Removing any collection
-of other columns preserves all queries of size at most 3k to the required
-squared error. -/
-theorem sale_support {k q : ℕ} [NeZero k] (sold : Finset (Good k q)) :
-    ∃ S : Finset (Column k q), S.card ≤ 3*k^7 ∧
-      ∀ J D : Finset (Column k q), J.card ≤ 3*k → Disjoint S D →
+/-- Protect the columns whose influence can exceed the projection tolerance
+for a query involving at most the prescribed number of paths. -/
+theorem sale_support_for {k q width : ℕ} [NeZero k] (hwidth : 0 < width) (sold : Finset (Good k q)) :
+    ∃ S : Finset (Column k q), S.card ≤ width*k^7 ∧
+      ∀ J D : Finset (Column k q), J.card ≤ width*k → Disjoint S D →
         (∑ x : Good k q, (projectIndicator J sold x-projectIndicator (J \ D) sold x)^2) /
           Fintype.card (Good k q) ≤ (1/(k:ℚ)^3)^2 := by
   have hk : (0:ℚ) < k := Nat.cast_pos.mpr (Nat.pos_of_ne_zero (NeZero.ne k))
@@ -61,8 +60,9 @@ theorem sale_support {k q : ℕ} [NeZero k] (sold : Finset (Good k q)) :
     apply expect_le_expect
     intro x _
     by_cases h : x ∈ sold <;> simp [saleIndicator,h]
-  obtain ⟨S,hs,hS⟩ := small_support _ henergy (1/(3*(k:ℚ)^7)) (by positivity)
-  have hn : (0:ℚ) < 3*(k:ℚ)^7 := by positivity
+  have hw : (0 : ℚ) < width := by exact_mod_cast hwidth
+  have hn : (0:ℚ) < (width:ℚ)*(k:ℚ)^7 := by positivity
+  obtain ⟨S,hs,hS⟩ := small_support _ henergy (1/((width:ℚ)*(k:ℚ)^7)) (by positivity)
   refine ⟨S,?_,?_⟩
   · rw [mul_one_div, div_le_iff₀ hn,one_mul] at hs
     exact_mod_cast hs
@@ -71,8 +71,16 @@ theorem sale_support {k q : ℕ} [NeZero k] (sold : Finset (Good k q)) :
     simp only [energy,pairing,Fintype.expect_eq_sum_div_card,projected_indicator,← sq] at hh
     apply hh.trans
     calc
-      _ ≤ (3*(k:ℚ))*(1/(3*(k:ℚ)^7)) := mul_le_mul_of_nonneg_right (by exact_mod_cast hj) (by positivity)
+      _ ≤ ((width:ℚ)*(k:ℚ))*(1/((width:ℚ)*(k:ℚ)^7)) :=
+        mul_le_mul_of_nonneg_right (by exact_mod_cast hj) (by positivity)
       _ = _ := by field_simp
+
+theorem sale_support {k q : ℕ} [NeZero k] (sold : Finset (Good k q)) :
+    ∃ S : Finset (Column k q), S.card ≤ 3*k^7 ∧
+      ∀ J D : Finset (Column k q), J.card ≤ 3*k → Disjoint S D →
+        (∑ x : Good k q, (projectIndicator J sold x-projectIndicator (J \ D) sold x)^2) /
+          Fintype.card (Good k q) ≤ (1/(k:ℚ)^3)^2 :=
+  sale_support_for (width := 3) (by decide) sold
 
 end
 end SubadditiveProphet.Construction

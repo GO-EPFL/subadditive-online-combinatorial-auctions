@@ -57,8 +57,8 @@ theorem sales_le_opportunities {k q} (R : SalesRecord k q) :
   obtain ⟨i,_,hi⟩ := mem_biUnion.mp hx
   exact mem_biUnion.mpr ⟨i,mem_univ _,R.inSlice i hi⟩
 
-theorem recordCredit_le_capacity {k q} (R : SalesRecord k q) (hk : 0 < k) :
-    recordCredit R ≤ Fintype.card (Good k q)*Schedule.c k := by
+theorem opportunities_card_eq {k q} (R : SalesRecord k q) (hk : 0 < k) :
+    ((opportunities R).card : ℚ) = Fintype.card (Good k q)*Schedule.c k := by
   have h₁ := R.witness.injective
   have hdim : k ≤ q^k := by simpa [Column] using Fintype.card_le_of_injective R.witness h₁
   have hmiss := card_sdiff_add_card_eq_card (subset_univ (opportunities R))
@@ -69,18 +69,20 @@ theorem recordCredit_le_capacity {k q} (R : SalesRecord k q) (hk : 0 < k) :
   have hw : Schedule.w k = ((k-1:ℕ):ℚ)/k := by
     simp [Schedule.w,Nat.cast_sub hk]
     field_simp
-  have hc : ((opportunities R).card : ℚ) = Fintype.card (Good k q)*Schedule.c k := by
-    rw [card_goods,Schedule.c,Schedule.r,hw,div_pow]
-    push_cast
-    have hm : (((k-1:ℕ):ℚ)^k*(k:ℚ)^(q^k-k))+(opportunities R).card = (k:ℚ)^(q^k) := by
-      exact_mod_cast hmiss
-    rw [hmk] at hm ⊢
-    have he : (k:ℚ)^(q^k-k)*(k:ℚ)^k * (1-((k-1:ℕ):ℚ)^k/(k:ℚ)^k) =
-        (k:ℚ)^(q^k-k)*(k:ℚ)^k - ((k-1:ℕ):ℚ)^k*(k:ℚ)^(q^k-k) := by
-      field_simp
-    rw [he]; linarith
+  rw [card_goods,Schedule.c,Schedule.r,hw,div_pow]
+  push_cast
+  have hm : (((k-1:ℕ):ℚ)^k*(k:ℚ)^(q^k-k))+(opportunities R).card = (k:ℚ)^(q^k) := by
+    exact_mod_cast hmiss
+  rw [hmk] at hm ⊢
+  have he : (k:ℚ)^(q^k-k)*(k:ℚ)^k * (1-((k-1:ℕ):ℚ)^k/(k:ℚ)^k) =
+      (k:ℚ)^(q^k-k)*(k:ℚ)^k - ((k-1:ℕ):ℚ)^k*(k:ℚ)^(q^k-k) := by
+    field_simp
+  rw [he]; linarith
+
+theorem recordCredit_le_capacity {k q} (R : SalesRecord k q) (hk : 0 < k) :
+    recordCredit R ≤ Fintype.card (Good k q)*Schedule.c k := by
   apply (recordCredit_le_sales R).trans
-  rw [←hc, ←Nat.cast_sum]
+  rw [← opportunities_card_eq R hk, ←Nat.cast_sum]
   exact_mod_cast sales_le_opportunities R
 
 /-- The limiting opening price has a strict margin above the maximum

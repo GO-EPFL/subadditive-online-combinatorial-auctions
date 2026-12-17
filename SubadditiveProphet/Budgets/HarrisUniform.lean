@@ -7,7 +7,7 @@ namespace SubadditiveProphet.Budgets
 open Finset Filter Topology CommonPartition Construction
 noncomputable section
 
-private def hitCoefficient (t u r₀ : ℝ) : ℝ := (u-r₀)/(u+(t-1)*r₀)
+def hitCoefficient (t u r₀ : ℝ) : ℝ := (u-r₀)/(u+(t-1)*r₀)
 
 private theorem hitCoefficient_mem {t u r₀ : ℝ} (ht : 1 ≤ t) (hu : 0 < u)
     (hr : 0 ≤ r₀) (hru : r₀ ≤ u) : hitCoefficient t u r₀ ∈ Set.Icc 0 1 := by
@@ -65,24 +65,25 @@ private theorem hitCoefficient_difference {t N u u' r₀ r₀' : ℝ} (ht : 1 �
 
 /-- Approximation uniform over all bounded families and every lower bound on
 their actual near-unanimous hit mass. -/
-theorem uniform_harris_hit_of_near (N : ℕ) :
+theorem uniform_harris_hit_of_near_target (N : ℕ) (target : ℝ) :
     ∃ e : ℕ → ℝ, Tendsto e atTop (𝓝 0) ∧
       ∀ᶠ k : ℕ in atTop, ∀ (q : ℕ) (ι : Type) (J : Finset ι)
         (W : ι → Construction.Path k q),
         J.Nonempty → J.card ≤ N → ∀ η : ℝ, 0 ≤ η →
-        G-η ≤ (inventoryMass (nearJointHitGoods J W) : ℝ) →
-        harrisHitBound (J.card:ℝ) (Real.exp (-((unanimousDates J W).card:ℝ)/(k:ℝ)))-η-e k ≤
+        target-η ≤ (inventoryMass (nearJointHitGoods J W) : ℝ) →
+        (let u := Real.exp (-((unanimousDates J W).card:ℝ)/(k:ℝ))
+        1-u+hitCoefficient (J.card:ℝ) u r*(target-1+u))-η-e k ≤
           (inventoryMass (jointHitGoods J W) : ℝ) := by
   obtain ⟨s,hs,HS⟩ := Schedule.uniform_survival_limit 1
   let aux (k : ℕ) := |s k|+|(Schedule.r k:ℝ)-r|
-  let e (k : ℕ) : ℝ := (2+16*(N:ℝ)*(1+|G|))*aux k+2*(N:ℝ)^2/k
+  let e (k : ℕ) : ℝ := (2+16*(N:ℝ)*(1+|target|))*aux k+2*(N:ℝ)^2/k
   have ha : Tendsto aux atTop (𝓝 0) := by
     simpa [aux] using hs.abs.add ((Schedule.tendsto_r.sub (tendsto_const_nhds (x := r))).abs)
   have he' : Tendsto (fun k : ℕ => (2*(N:ℝ)^2)/k) atTop (𝓝 0) := by
     have h := tendsto_one_div_atTop_nhds_zero_nat (𝕜 := ℝ)
     simpa [div_eq_mul_inv] using h.const_mul (2*(N:ℝ)^2)
   refine ⟨e,?_,?_⟩
-  · simpa [e] using (ha.const_mul (2+16*(N:ℝ)*(1+|G|))).add he'
+  · simpa [e] using (ha.const_mul (2+16*(N:ℝ)*(1+|target|))).add he'
   · have hr₄ : (1/4:ℝ) < r := by linarith only [r_coarse.1]
     have HR := Schedule.tendsto_r.eventually_const_lt hr₄
     filter_upwards [HS,HR,eventually_ge_atTop 2] with k KS KR hk q ι J W hJ hN η hη hNear
@@ -128,14 +129,14 @@ theorem uniform_harris_hit_of_near (N : ℕ) :
     have hB := hitCoefficient_difference ht htN hu hu' hu₁ hr₄.le hr'
     have hB' : |b'-b| ≤ 16*(N:ℝ)*aux k := hB.trans <|
       mul_le_mul_of_nonneg_left (add_le_add hU' le_rfl) (by positivity)
-    have hK : |G-1+u| ≤ 1+|G| := by
-      have ht' := abs_add_le G (u-1)
+    have hK : |target-1+u| ≤ 1+|target| := by
+      have ht' := abs_add_le target (u-1)
       have hU₀ : 0 ≤ u := (Real.exp_pos _).le
       rw [abs_of_nonpos (sub_nonpos.2 hu₁)] at ht'
-      rw [show G-1+u = G+(u-1) by ring]
+      rw [show target-1+u = target+(u-1) by ring]
       linarith only [ht',hU₀]
     have h₁ : u'-u ≤ |s k| := (le_abs_self _).trans hU'
-    have h₂ : (b-b')*(G-1+u) ≤ 16*(N:ℝ)*aux k*(1+|G|) := by
+    have h₂ : (b-b')*(target-1+u) ≤ 16*(N:ℝ)*aux k*(1+|target|) := by
       apply (le_abs_self _).trans
       rw [abs_mul,abs_sub_comm b b']
       exact mul_le_mul hB' hK (abs_nonneg _) (by unfold aux; positivity)
@@ -143,30 +144,41 @@ theorem uniform_harris_hit_of_near (N : ℕ) :
       apply (le_abs_self _).trans
       rw [abs_mul,abs_of_nonneg hb'.1,abs_sub_comm u u']
       exact (mul_le_of_le_one_left (abs_nonneg _) hb'.2).trans hU'
-    have hechange : (1-u+b*(G-1+u))-(1-u'+b'*(G-1+u')) =
-        u'-u+(b-b')*(G-1+u)+b'*(u-u') := by ring
+    have hechange : (1-u+b*(target-1+u))-(1-u'+b'*(target-1+u')) =
+        u'-u+(b-b')*(target-1+u)+b'*(u-u') := by ring
     have hLoss : b'*(η+tv) ≤ η+tv := mul_le_of_le_one_left (add_nonneg hη htv₀) hb'.2
-    have hHit := actual_harris_of_near hk₁ J hJ W (G-η) hNear
-    change 1-u'+b'*(G-η-tv-1+u')-tv ≤ _ at hHit
+    have hHit := actual_harris_of_near hk₁ J hJ W (target-η) hNear
+    change 1-u'+b'*(target-η-tv-1+u')-tv ≤ _ at hHit
     rw [neg_div]
-    change 1-u+b*(G-1+u)-η-e k ≤ _
+    change 1-u+b*(target-1+u)-η-e k ≤ _
     have hAux : |s k| ≤ aux k := le_add_of_nonneg_right (abs_nonneg _)
-    let δ := (2+16*(N:ℝ)*(1+|G|))*aux k
-    have hShift : (1-u+b*(G-1+u))-(1-u'+b'*(G-1+u')) ≤ δ := by
+    let δ := (2+16*(N:ℝ)*(1+|target|))*aux k
+    have hShift : (1-u+b*(target-1+u))-(1-u'+b'*(target-1+u')) ≤ δ := by
       rw [hechange]
       calc
-        _ ≤ |s k| + 16*(N:ℝ)*aux k*(1+|G|) + |s k| := add_le_add (add_le_add h₁ h₂) h₃
-        _ ≤ aux k + 16*(N:ℝ)*aux k*(1+|G|) + aux k := add_le_add (add_le_add hAux le_rfl) hAux
+        _ ≤ |s k| + 16*(N:ℝ)*aux k*(1+|target|) + |s k| := add_le_add (add_le_add h₁ h₂) h₃
+        _ ≤ aux k + 16*(N:ℝ)*aux k*(1+|target|) + aux k := add_le_add (add_le_add hAux le_rfl) hAux
         _ = _ := by unfold δ; ring
-    have hLower : 1-u'+b'*(G-1+u')-η-2*tv ≤ (inventoryMass (jointHitGoods J W):ℝ) := by
-      rw [show b'*(G-η-tv-1+u') = b'*(G-1+u')-b'*(η+tv) by ring] at hHit
+    have hLower : 1-u'+b'*(target-1+u')-η-2*tv ≤ (inventoryMass (jointHitGoods J W):ℝ) := by
+      rw [show b'*(target-η-tv-1+u') = b'*(target-1+u')-b'*(η+tv) by ring] at hHit
       linarith only [hHit,hLoss]
-    change 1-u+b*(G-1+u)-η-(δ+2*(N:ℝ)^2/k) ≤ _
+    change 1-u+b*(target-1+u)-η-(δ+2*(N:ℝ)^2/k) ≤ _
     have htvd : 2*tv ≤ 2*(N:ℝ)^2/k := by
       simpa only [mul_div_assoc] using mul_le_mul_of_nonneg_left htv (by norm_num : (0:ℝ) ≤ 2)
     calc
-      _ ≤ 1-u'+b'*(G-1+u')-η-2*tv := by linarith only [hShift,htvd]
+      _ ≤ 1-u'+b'*(target-1+u')-η-2*tv := by linarith only [hShift,htvd]
       _ ≤ _ := hLower
+
+
+theorem uniform_harris_hit_of_near (N : ℕ) :
+    ∃ e : ℕ → ℝ, Tendsto e atTop (𝓝 0) ∧
+      ∀ᶠ k : ℕ in atTop, ∀ (q : ℕ) (ι : Type) (J : Finset ι)
+        (W : ι → Construction.Path k q),
+        J.Nonempty → J.card ≤ N → ∀ η : ℝ, 0 ≤ η →
+        G-η ≤ (inventoryMass (nearJointHitGoods J W) : ℝ) →
+        harrisHitBound (J.card:ℝ) (Real.exp (-((unanimousDates J W).card:ℝ)/(k:ℝ)))-η-e k ≤
+          (inventoryMass (jointHitGoods J W) : ℝ) :=
+  uniform_harris_hit_of_near_target N G
 
 end
 end SubadditiveProphet.Budgets
